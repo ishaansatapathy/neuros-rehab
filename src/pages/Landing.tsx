@@ -1,5 +1,7 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useI18n, type MessageKey } from '../i18n'
+import { getProfile } from '../lib/store'
+import { useVoice } from '../voice/VoiceProvider'
 
 const PROBLEMS = [1, 2, 3] as const
 const PRINCIPLES = ['rep', 'spec', 'fb', 'chal'] as const
@@ -7,7 +9,15 @@ const STEPS = [1, 2, 3, 4] as const
 
 export default function Landing() {
   const { t } = useI18n()
+  const voice = useVoice()
+  const navigate = useNavigate()
   const k = (s: string) => t(s as MessageKey)
+
+  // Voice-first entry: turn the microphone on and go straight into the spoken setup (or the session if set up).
+  function startByVoice() {
+    voice.setEnabled(true)
+    navigate(getProfile() ? '/session' : '/setup?voice=1')
+  }
   return (
     <div className="landing">
       <section className="hero">
@@ -15,9 +25,13 @@ export default function Landing() {
         <h1>{t('landing.title')}</h1>
         <p className="lead">{t('landing.lead')}</p>
         <div className="hero-actions">
-          <Link to="/setup" className="btn primary">{t('landing.start')}</Link>
+          {voice.supported && (
+            <button className="btn primary big" onClick={startByVoice}>{t('landing.voiceButton')}</button>
+          )}
+          <Link to="/setup" className="btn ghost">{t('landing.start')}</Link>
           <a href="#how" className="btn ghost">{t('landing.how')}</a>
         </div>
+        <p className="voice-note">{voice.supported ? t('landing.voiceHint') : t('voice.unsupported')}</p>
       </section>
 
       <section className="card-grid problem">

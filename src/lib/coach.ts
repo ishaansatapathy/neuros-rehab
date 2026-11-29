@@ -20,19 +20,49 @@ export function setVoice(on: boolean): void {
   voiceOn = on
   if (!on) window.speechSynthesis?.cancel()
 }
+export const isVoiceOn = () => voiceOn
 
-/** Speak with the browser's built-in voice. No key and no network needed. */
-export function speak(text: string, lang: Lang): void {
-  if (!voiceOn || !('speechSynthesis' in window)) return
+/**
+ * Listeners are told when the app starts and stops talking, so the microphone can pause meanwhile and the app never
+ * "hears" its own voice as a command.
+ */
+const speakingListeners = new Set<(speaking: boolean) => void>()
+export function onSpeakingChange(fn: (speaking: boolean) => void): () => void {
+  speakingListeners.add(fn)
+  return () => speakingListeners.delete(fn)
+}
+const emitSpeaking = (s: boolean) => speakingListeners.forEach(fn => fn(s))
+let utteranceId = 0
+
+/** Speak with the browser's built-in voice and resolve when it has finished. No key and no network needed. */
+export function speak(text: string, lang: Lang): Promise<void> {
+  if (!voiceOn || !('speechSynthesis' in window)) return Promise.resolve()
   const code = speechCode(lang)
-  const voice = window.speechSynthesis.getVoices().find(v => v.lang.replace('_', '-') === code)
-    ?? window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang))
+  const voices = window.speechSynthesis.getVoices()
+  const voice = voices.find(v => v.lang.replace('_', '-') === code) ?? voices.find(v => v.lang.toLowerCase().startsWith(lang))
   window.speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
   u.lang = code
   if (voice) u.voice = voice
   u.rate = 0.95
-  window.speechSynthesis.speak(u)
+  const id = ++utteranceId
+  return new Promise(resolve => {
+    // Some browsers never fire `end` for a language without a voice; never hang the conversation on it.
+    const fallback = window.setTimeout(done, 1500 + text.length * 90)
+    let finished = false
+    function done() {
+      if (finished) return
+      finished = true
+      window.clearTimeout(fallback)
+      // A cancelled older utterance must not reopen the microphone while a newer one is still talking.
+      if (id === utteranceId) emitSpeaking(false)
+      resolve()
+    }
+    u.onend = done
+    u.onerror = done
+    emitSpeaking(true)
+    window.speechSynthesis.speak(u)
+  })
 }
 
 export type CoachInput = {

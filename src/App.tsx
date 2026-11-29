@@ -7,6 +7,7 @@ import Session from './pages/Session'
 import Progress from './pages/Progress'
 import { getProfile } from './lib/store'
 import { LanguageSelect, useI18n } from './i18n'
+import VoiceDock from './voice/VoiceDock'
 
 function NeedsProfile({ children }: { children: ReactNode }) {
   return getProfile() ? <>{children}</> : <Navigate to="/setup" replace />
@@ -40,6 +41,7 @@ export default function App() {
         </Routes>
       </main>
       <footer className="footer">{t('footer')}</footer>
+      <VoiceDock />
     </div>
   )
 }

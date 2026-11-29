@@ -1,25 +1,44 @@
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { LANGS, useI18n, type Lang } from '../i18n'
 import { getProfile, getSessions, nextPlan, reasonText, resetAll, saveProfile, type Profile } from '../lib/store'
 import { DIFFICULTY, POSES, planTitle, poseCue, poseName } from '../lib/poses'
+import { extractName, parseAnswer, type Slot } from '../voice/intents'
+import { useVoice, useVoiceCommands } from '../voice/VoiceProvider'
 
 const EMPTY: Profile = { name: '', affectedHand: 'right', stroke: 'ischemic', severity: 'moderate' }
+const MAX_TRIES = 3
 
 export default function Setup() {
   const { t, lang, setLang } = useI18n()
+  const voice = useVoice()
+  const [params, setParams] = useSearchParams()
   const [profile, setProfile] = useState<Profile>(() => getProfile() ?? EMPTY)
   const [saved, setSaved] = useState<boolean>(() => getProfile() !== null)
+  const [talking, setTalking] = useState(false)
+  const busy = useRef(false)
+  const alive = useRef(true)
+
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
   function update<K extends keyof Profile>(key: K, value: Profile[K]) {
     setProfile(p => ({ ...p, [key]: value }))
     setSaved(false)
   }
 
+  function commit(p: Profile) {
+    saveProfile({ ...p, name: p.name.trim() || t('setup.defaultName') })
+    setSaved(true)
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
-    saveProfile({ ...profile, name: profile.name.trim() || t('setup.defaultName') })
-    setSaved(true)
+    commit(profile)
   }
 
   function reset() {
@@ -29,6 +48,86 @@ export default function Setup() {
     setSaved(false)
   }
 
+  /** Ask a question out loud and wait for a usable spoken answer. Null means the user went quiet. */
+  async function ask(question: string, slot: Slot | 'name'): Promise<string | null> {
+    for (let attempt = 0; attempt < MAX_TRIES && alive.current; attempt++) {
+      await voice.say(question)
+      const heard = await voice.listenForAnswer()
+      if (heard === null) return null
+      const value = slot === 'name' ? extractName(heard) : parseAnswer(heard, lang, slot)
+      if (value) return value
+      await voice.say(t('ob.retry'))
+    }
+    return null
+  }
+
+  /** Spoken setup: name → affected hand → stroke type → severity → confirm. Every field fills in on screen as it is answered. */
+  async function runVoiceSetup() {
+    if (busy.current) return
+    busy.current = true
+    setTalking(true)
+    try {
+      let p: Profile = { ...profile }
+      await voice.say(t('ob.intro'))
+
+      const name = await ask(t('ob.name'), 'name')
+      if (name === null) return void voice.say(t('ob.timeout'))
+      p = { ...p, name }
+      setProfile(p)
+
+      const hand = await ask(t('ob.hand'), 'hand')
+      if (hand === null) return void voice.say(t('ob.timeout'))
+      p = { ...p, affectedHand: hand as Profile['affectedHand'] }
+      setProfile(p)
+
+      const stroke = await ask(t('ob.stroke'), 'stroke')
+      if (stroke === null) return void voice.say(t('ob.timeout'))
+      p = { ...p, stroke: stroke as Profile['stroke'] }
+      setProfile(p)
+
+      const severity = await ask(t('ob.severity'), 'severity')
+      if (severity === null) return void voice.say(t('ob.timeout'))
+      p = { ...p, severity: severity as Profile['severity'] }
+      setProfile(p)
+
+      const summary = t('ob.confirm', {
+        name: p.name,
+        hand: t(`hand.${p.affectedHand}`),
+        stroke: t(`stroke.${p.stroke}`),
+        severity: t(`severity.${p.severity}`).split(':')[0],
+      })
+      const answer = await ask(summary, 'yesno')
+      if (answer === 'yes') {
+        commit(p)
+        await voice.say(t('ob.saved'))
+      } else if (answer === 'no') {
+        await voice.say(t('ob.cancelled'))
+      } else {
+        await voice.say(t('ob.timeout'))
+      }
+    } finally {
+      busy.current = false
+      if (alive.current) setTalking(false)
+    }
+  }
+
+  // Arriving from "Start by voice" (or a spoken "start"): begin the spoken setup straight away.
+  useEffect(() => {
+    if (params.get('voice') === '1') {
+      setParams({}, { replace: true })
+      void runVoiceSetup()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useVoiceCommands(cmd => {
+    if (!busy.current && (cmd.all.has('start') || cmd.all.has('setup'))) {
+      void runVoiceSetup()
+      return true
+    }
+    return false
+  })
+
   const plan = nextPlan(profile, saved ? getSessions() : [])
   const d = DIFFICULTY[plan.difficulty]
 
@@ -36,6 +135,14 @@ export default function Setup() {
     <div className="page two-col">
       <form className="panel" onSubmit={submit}>
         <h1>{t('setup.title')}</h1>
+        {voice.supported && (
+          <>
+            <button type="button" className={`btn primary wide voice-cta ${talking ? 'live' : ''}`} onClick={() => void runVoiceSetup()} disabled={talking}>
+              {talking ? t('voice.micOn') : t('ob.button')}
+            </button>
+            <p className="muted voice-hint-line">🎤 {t('hint.setup')}</p>
+          </>
+        )}
         <label>
           {t('setup.name')}
           <input value={profile.name} onChange={e => update('name', e.target.value)} placeholder={t('setup.namePlaceholder')} />

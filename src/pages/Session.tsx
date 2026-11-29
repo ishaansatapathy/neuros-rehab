@@ -8,6 +8,7 @@ import { fingerCurls, fingerOfJoint, FINGERS, pinchGap, tipSpeed, type Curls, ty
 import { DIFFICULTY, POSES, planTitle, poseCue, poseName, scorePose, weakestFinger, type PoseScore } from '../lib/poses'
 import { getProfile, getReferences, getSessions, nextPlan, reasonText, saveSession, type PoseResult, type SessionRecord } from '../lib/store'
 import { useHandTracker, type HandFrame } from '../lib/useHandTracker'
+import { useVoice, useVoiceCommands } from '../voice/VoiceProvider'
 
 /** Time allowed per attempt before it counts as a miss. */
 const ATTEMPT_MS = 15000
@@ -30,6 +31,7 @@ type View = {
 
 export default function Session() {
   const { t, lang, voiceAvailable } = useI18n()
+  const voiceInput = useVoice()
   const [profile] = useState(() => getProfile()!)
   const [plan] = useState(() => nextPlan(profile, getSessions()))
   const refs = useMemo(getReferences, [])
@@ -202,6 +204,38 @@ export default function Session() {
     say(t('coach.next', { p: poseName(t, queue[0]) }))
   }
 
+  // Voice commands: the session can be run hands-free, which matters when one hand is weak and the other is busy.
+  useVoiceCommands(cmd => {
+    const has = (i: Parameters<typeof cmd.all.has>[0]) => cmd.all.has(i)
+    const l = live.current
+    if (l.stage === 'ready' && (has('start') || has('session'))) {
+      if (status === 'ready') start()
+      return true
+    }
+    if (l.stage !== 'running') return false
+    if (has('stop')) {
+      finish()
+      return true
+    }
+    if (has('next')) {
+      advance(false, performance.now())
+      return true
+    }
+    if (has('repeat')) {
+      const id = queue[l.index]
+      say(`${poseName(t, id)}. ${poseCue(t, id)}`)
+      return true
+    }
+    if (has('status')) {
+      const tl = tally(queue[l.index])
+      say(view.result
+        ? t('session.status', { score: view.result.score, pass: diff.passBar - (tl.assisted ? ASSIST_DROP : 0) })
+        : t('session.statusNoHand'))
+      return true
+    }
+    return false
+  })
+
   function toggleVoice() {
     setVoice(!voice)
     setVoiceState(!voice)
@@ -313,6 +347,7 @@ export default function Session() {
             </div>
           </>
         )}
+        {voiceInput.supported && <p className="voice-hint-line">🎤 {t('hint.session')}</p>}
         <button className="btn link" onClick={toggleVoice}>{voice ? t('voice.on') : t('voice.off')}</button>
         {voice && !voiceAvailable && <p className="muted">{t('lang.noVoice')}</p>}
       </aside>

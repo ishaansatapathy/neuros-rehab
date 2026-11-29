@@ -2,11 +2,57 @@
 
 **Your healthy hand teaches your recovering hand.**
 
-Neuros is a webcam-based hand rehabilitation coach for people recovering from a stroke. It records the shape of the
-patient's healthy hand, then guides the affected hand towards that shape, finger by finger, with live scores and spoken
-instructions in six languages (English, Hindi, Bengali, Tamil, Telugu, Marathi). Every session adapts the next one.
+Neuros is a **voice-first** hand rehabilitation coach for people recovering from a stroke. The patient talks to it:
+sets up their profile by answering spoken questions, and runs the whole exercise session with voice commands while the
+webcam watches their hand. It records the shape of the patient's healthy hand, then guides the affected hand towards
+that shape, finger by finger, with live scores and spoken coaching in six languages (English, Hindi, Bengali, Tamil,
+Telugu, Marathi). Every session adapts the next one.
 
-Everything runs in the browser: no account, no server-side processing, no API keys. Camera video never leaves the device.
+No account, no API keys. Hand tracking runs in the browser and camera video never leaves the device.
+
+## Why voice-first
+
+A stroke patient practising hand exercises has one weak hand and the other hand busy or in front of the camera. Many are
+older, some cannot read small text or use a mouse comfortably. Speaking is the one input that is always free:
+
+| Instead of… | the patient says |
+|---|---|
+| Filling in a form | answers four spoken questions: name, affected hand, stroke type, severity |
+| Clicking Start / Skip / End | “start”, “next”, “stop” |
+| Reading the instruction again | “repeat” |
+| Reading the score | “how am I doing?” → *“Your match is 62 percent. You pass at 65 percent.”* |
+| Finding a menu | “healthy hand”, “progress”, “session” |
+| Changing a setting | “Hindi”, “Tamil”… or “voice off” |
+
+All of it works in all six languages, and common English words ("start", "next") are understood in every language,
+because that is how many people in India speak.
+
+### How voice input works
+
+```mermaid
+flowchart LR
+    MIC[🎤 Microphone] --> SR[Web Speech API<br/>speech recognition<br/>in the chosen language]
+    SR -->|live transcript| DOCK[Voice dock<br/>shows what was heard]
+    SR -->|final text| Q{Waiting for an<br/>answer?}
+    Q -- yes --> OB[Voice setup<br/>parseAnswer: hand / stroke /<br/>severity / yes-no / name]
+    Q -- no --> PC[parseCommand<br/>keyword intents, 6 languages]
+    PC --> PAGE[Current page<br/>start · next · repeat · stop ·<br/>status · record]
+    PC -->|not handled| GLOBAL[Global<br/>navigate · language · help · mute]
+    OB & PAGE & GLOBAL --> TTS[Spoken reply<br/>speech synthesis]
+    TTS -. mic paused while speaking .-> MIC
+```
+
+- **Recognition:** the browser's Web Speech API (`webkitSpeechRecognition`), continuous, with live interim results,
+  in the language selected in the app (`hi-IN`, `ta-IN`, …). It restarts automatically after silence.
+- **Understanding:** `src/voice/intents.ts`, a transparent keyword matcher. Every command and answer has a word list per
+  language; the longest matching phrase wins; short words like “no” must match a whole word so “know” does not count.
+  Covered by unit tests (`npm test`).
+- **No self-hearing:** the microphone pauses while the app speaks and resumes after.
+- **Graceful fallback:** every action still has a button. If the browser has no speech recognition (Firefox), the app
+  says so and works by touch.
+
+> Voice input needs **Google Chrome or Microsoft Edge** and an internet connection (these browsers use their own
+> speech service). Hand tracking and everything else run locally.
 
 ## Quick start
 
@@ -14,13 +60,15 @@ Everything runs in the browser: no account, no server-side processing, no API ke
 docker compose up --build
 ```
 
-Open **http://localhost:3000** and allow camera access. No `.env` file and no keys are needed.
+Open **http://localhost:3000** in Chrome or Edge, allow camera and microphone access, and press **🎤 Start by voice**.
+No `.env` file and no keys are needed.
 
 Without Docker (Node 22+):
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
+npm test           # voice parsing and hand geometry tests
 ```
 
 ## The problem
@@ -173,6 +221,11 @@ src/
 ├── i18n/
 │   ├── index.tsx              Language context, switcher, translate(), voice detection
 │   └── en, hi, bn, ta, te, mr Dictionaries (every key required in every language)
+├── voice/
+│   ├── VoiceProvider.tsx      Microphone, live transcript, routing of answers and commands, mic pause while speaking
+│   ├── VoiceDock.tsx          The always-visible microphone and transcript
+│   ├── intents.ts             Commands and answers in six languages, name extraction
+│   └── recognition.ts         Typed wrapper around the Web Speech API
 ├── lib/
 │   ├── handMath.ts            Joint angles, finger curls, pinch gap, fingertip speed
 │   ├── poses.ts               Pose library, scoring, plan rules, progression ladders
@@ -184,10 +237,11 @@ src/
 │   └── FingerBars.tsx         Live bend per finger with target markers
 └── pages/
     ├── Landing.tsx            Problem, neuroplasticity, how it works
-    ├── Setup.tsx              Profile and generated plan
+    ├── Setup.tsx              Profile (by voice or form) and generated plan
     ├── Calibrate.tsx          Healthy-hand recording, pose by pose
     ├── Session.tsx            Live guided session and summary
     └── Progress.tsx           Trend chart, per-pose history, next plan
+tests/                         node:test unit tests (voice parsing, hand geometry)
 ```
 
 ## Languages
@@ -207,7 +261,7 @@ plan explanations and the spoken coach) is available in:
 
 ## Tech stack
 
-React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web Speech API · custom i18n · SVG charts · nginx · Docker
+React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web Speech API (recognition + synthesis) · custom i18n · SVG charts · nginx · Docker
 
 ## Privacy
 

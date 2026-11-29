@@ -7,6 +7,7 @@ import { averageCurls, fingerCurls, type Curls, type Point } from '../lib/handMa
 import { POSES, poseCue, poseName } from '../lib/poses'
 import { getProfile, getReferences, getSessions, nextPlan, saveReference } from '../lib/store'
 import { useHandTracker, type HandFrame } from '../lib/useHandTracker'
+import { useVoice, useVoiceCommands } from '../voice/VoiceProvider'
 
 const SAMPLES = 30
 const COUNTDOWN_S = 3
@@ -18,6 +19,7 @@ type Phase = { kind: 'idle' } | { kind: 'countdown'; left: number } | { kind: 'r
  */
 export default function Calibrate() {
   const { t } = useI18n()
+  const voice = useVoice()
   const [profile] = useState(() => getProfile()!)
   const [poseIds] = useState(() => [...new Set(nextPlan(profile, getSessions()).poses)])
   const healthy = profile.affectedHand === 'right' ? 'left' : 'right'
@@ -72,6 +74,26 @@ export default function Calibrate() {
     }, 1000)
   }
 
+  // Voice: "record" records the current pose, "next" moves to the next pose, "repeat" reads the instruction.
+  useVoiceCommands(cmd => {
+    const idle = phaseRef.current.kind === 'idle'
+    if (cmd.all.has('record') && idle && status === 'ready') {
+      record()
+      return true
+    }
+    if (cmd.all.has('next') && idle) {
+      const nextId = poseIds[(poseIds.indexOf(selected) + 1) % poseIds.length]
+      setSelected(nextId)
+      void voice.say(`${poseName(t, nextId)}. ${poseCue(t, nextId)}`)
+      return true
+    }
+    if (cmd.all.has('repeat')) {
+      void voice.say(`${poseName(t, selected)}. ${poseCue(t, selected)}`)
+      return true
+    }
+    return false
+  })
+
   const pose = POSES[selected]
   const busy = phase.kind !== 'idle'
   const readyCount = poseIds.filter(id => refs[id] || POSES[id].pinch).length
@@ -111,6 +133,7 @@ export default function Calibrate() {
           ))}
         </div>
         <p className="muted">{t('cal.ready', { n: readyCount, total: poseIds.length })}</p>
+        {voice.supported && <p className="voice-hint-line">🎤 {t('hint.calibrate')}</p>}
         <Link to="/session" className="btn ghost wide">{t('cal.continue')}</Link>
       </aside>
     </div>
