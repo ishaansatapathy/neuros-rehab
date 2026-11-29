@@ -1,0 +1,208 @@
+# Neuros
+
+**Your healthy hand teaches your recovering hand.**
+
+Neuros is a webcam-based hand rehabilitation coach for people recovering from a stroke. It records the shape of the
+patient's healthy hand, then guides the affected hand towards that shape, finger by finger, with live scores and spoken
+instructions in English or Hindi. Every session adapts the next one.
+
+Everything runs in the browser: no account, no server-side processing, no API keys. Camera video never leaves the device.
+
+## Quick start
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000** and allow camera access. No `.env` file and no keys are needed.
+
+Without Docker (Node 22+):
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+## The problem
+
+- Stroke survivors typically get **2 to 3 physiotherapy sessions a week**, but recovery of hand function needs
+  **daily, repetitive practice**.
+- At home there is **no feedback**: exercises from a printed sheet are done incorrectly or abandoned.
+- Progress is judged by eye during occasional clinic visits.
+- Outside large cities, physiotherapists are scarce and expensive.
+
+## The science: neuroplasticity
+
+After a stroke, the brain can form new connections and let healthy regions take over lost functions. This rewiring is
+driven by practice, and Neuros is designed around its core principles:
+
+| Principle | In Neuros |
+|---|---|
+| **Repetition** drives change | Guided daily sessions at home, every repetition counted |
+| **Specificity**: the skill trained is the skill regained | Functional movements: grasp, pinch, pointing, finger isolation |
+| **Feedback** accelerates learning | Live per-finger scores, colour-coded skeleton, spoken cues |
+| **Right level of challenge** | Difficulty and poses adapt after every session |
+| **Personal reference** (as in mirror therapy) | The healthy hand records each pose; that shape is the target |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Profile<br/>affected hand, stroke type,<br/>severity, language] --> B[Plan<br/>poses + difficulty<br/>with reasons]
+    B --> C[Record healthy hand<br/>30 frames per pose,<br/>averaged]
+    C --> D[Live session<br/>webcam + MediaPipe<br/>score + coach + voice]
+    D --> E[Progress<br/>trend, per-pose history]
+    E -->|adapts| B
+```
+
+1. **Profile.** Affected hand, stroke type (ischemic / hemorrhagic / unknown), severity and coach language.
+2. **Plan.** Rules turn the profile into a list of poses and a starting difficulty, and show why.
+3. **Healthy hand.** The patient holds each pose with the unaffected hand; 30 frames are averaged into a personal target.
+4. **Session.** The affected hand performs the poses. Each pose must be held above the pass bar for a set time.
+5. **Progress.** Scores are saved and the next session's plan is adapted.
+
+## Methodology
+
+### Hand tracking
+
+[MediaPipe Hand Landmarker](https://developers.google.com/mediapipe/solutions/vision/hand_landmarker) runs in the browser
+(WebAssembly, GPU when available) and returns 21 landmarks per frame, both in image coordinates (for drawing) and in
+metric 3D world coordinates (for angles).
+
+### From landmarks to finger curl
+
+Each finger is reduced to one number, its **curl**: 0 = fully straight, 1 = fully bent.
+
+For three consecutive joints A, B, C the angle at B is
+
+```
+angle = arccos( (BA · BC) / (|BA| |BC|) )        180° = straight joint
+```
+
+A finger's bend is the sum of `180° − angle` over its joints (MCP, PIP, DIP; thumb: MCP, IP), divided by the bend of a
+fully curled finger (220° for fingers, 70° for the thumb), clamped to 0–1. Because it uses angles in 3D world space, the
+curl does not depend on hand position, distance from the camera, or which hand is used, so a recording of the left
+hand is a valid target for the right.
+
+**Pinch** is measured separately as the thumb-tip to index-tip distance divided by the palm length (wrist to middle
+knuckle), which makes it scale-free.
+
+### Scoring a pose
+
+Every pose defines a target curl for the fingers it judges (for example *Point*: index straight, middle/ring/pinky
+bent, thumb not judged).
+
+```
+finger score = max(0, 1 − |actual curl − target| / 0.5)
+pose score   = mean of judged finger scores × 100
+```
+
+If the patient recorded the pose with their healthy hand, **that recording replaces the textbook target** for every
+judged finger. The goal becomes what this patient's own hand can do.
+
+### Exercise plans
+
+| Profile | Plan | Poses |
+|---|---|---|
+| Severe weakness (any type) | Gentle range of motion | open hand, half fist, fist |
+| Hemorrhagic | Control and grasp | open hand, half fist, fist, thumbs up |
+| Ischemic | Fine motor and extension | open hand, point, pinch, two fingers |
+| Unknown | Balanced | open hand, fist, point, pinch |
+
+| Difficulty | Pass bar | Hold | Rounds |
+|---|---|---|---|
+| Easy (severe) | 55% | 1.0 s | 2 |
+| Medium (moderate) | 65% | 1.5 s | 3 |
+| Hard (mild) | 75% | 2.0 s | 3 |
+
+The pose list is repeated for each round, so a pose comes back after the others, giving the hand a rest between tries.
+
+### The coach
+
+A small rule engine (`src/lib/coach.ts`) decides what to say, at most once every few seconds:
+
+| What the camera sees | Coach |
+|---|---|
+| No hand for 2 seconds | "Bring your hand into view of the camera." |
+| Hand still and far below the pass bar | "Start with a small movement. Any movement helps." |
+| One finger clearly off target | "Bend / straighten your *index finger* a little more." |
+| Matching or improving | Stays quiet |
+| Two missed attempts on the same pose | Eases it: pass bar −10 points, partial movement counts |
+| A success while eased | Back to the full pass bar |
+
+Messages are spoken with the browser's built-in speech synthesis (English or Hindi), so voice needs no key. The
+fingers that are off target are drawn amber on the live skeleton, and per-finger bars show actual vs. target.
+
+### Adapting between sessions
+
+When a session ends its results are stored and the next plan is computed (`nextPlan` in `src/lib/store.ts`):
+
+- average match **≥ 85% in each of the last two sessions** → difficulty steps up;
+- average match **< 50% in the last session** → difficulty steps down, so practice stays achievable;
+- a pose **passed with a best match ≥ 90% in two sessions in a row** is replaced by the next pose on its ladder:
+  half fist → fist → thumbs up, and point → two fingers → three fingers.
+
+Every change is shown to the patient with its reason.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        CAM[Webcam] --> MP[MediaPipe Hand Landmarker<br/>WASM / GPU]
+        MP --> HM[handMath<br/>joint angles → finger curls, pinch gap]
+        HM --> SC[poses<br/>score vs. healthy-hand or standard target]
+        SC --> CO[coach<br/>rules → message + speech]
+        SC --> UI[React UI<br/>skeleton overlay, meters, finger bars]
+        CO --> UI
+        UI --> ST[(localStorage<br/>profile · references · sessions)]
+        ST --> NP[nextPlan<br/>difficulty + ladders]
+        NP --> UI
+    end
+    NG[nginx in Docker] -- static files --> Browser
+```
+
+The app is a static single-page application. nginx serves it; all computation happens on the client. The MediaPipe
+WebAssembly runtime and hand model are loaded from public CDNs on first use.
+
+## Project structure
+
+```
+src/
+├── main.tsx, App.tsx          App shell and routes
+├── lib/
+│   ├── handMath.ts            Joint angles, finger curls, pinch gap, fingertip speed
+│   ├── poses.ts               Pose library, scoring, plan rules, progression ladders
+│   ├── coach.ts               Coaching rules, English/Hindi phrases, speech
+│   ├── store.ts               localStorage persistence and next-session adaptation
+│   └── useHandTracker.ts      Webcam + MediaPipe loop
+├── components/
+│   ├── CameraView.tsx         Mirrored video with the hand skeleton drawn on top
+│   └── FingerBars.tsx         Live bend per finger with target markers
+└── pages/
+    ├── Landing.tsx            Problem, neuroplasticity, how it works
+    ├── Setup.tsx              Profile and generated plan
+    ├── Calibrate.tsx          Healthy-hand recording, pose by pose
+    ├── Session.tsx            Live guided session and summary
+    └── Progress.tsx           Trend chart, per-pose history, next plan
+```
+
+## Tech stack
+
+React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web Speech API · SVG charts · nginx · Docker
+
+## Privacy
+
+- Video is processed in the browser and never uploaded.
+- Profile, recordings and session history live in the browser's local storage on this device only.
+- **Profile & plan → Reset all data** deletes everything.
+
+## Roadmap
+
+- Therapist view: share progress with a physiotherapist remotely.
+- Arm and shoulder exercises with MediaPipe Pose.
+- More languages for the voice coach.
+- Optional ESP32 glove with flex sensors and haptic feedback.
+- Clinical pilot with a physiotherapy partner.
+
+Neuros is an assistive practice tool. It supports, and does not replace, a physiotherapist's assessment.

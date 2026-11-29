@@ -1,0 +1,9 @@
+# Start:  docker compose up --build   then open http://localhost:3000
+# No secrets or .env file are needed.
+services:
+  web:
+    build: .
+    image: neuros-prototype
+    restart: unless-stopped
+    ports:
+      - "3000:80"
