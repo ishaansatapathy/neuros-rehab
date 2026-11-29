@@ -1,9 +1,10 @@
 /**
  * Everything is stored in the browser (localStorage). No account, no server, no keys.
  */
+import type { T } from '../i18n'
 import type { Curls } from './handMath'
 import {
-  DIFFICULTY_ORDER, planFor, progressPoses,
+  DIFFICULTY_ORDER, planFor, planWhy, poseName, progressPoses,
   type Difficulty, type Plan, type Severity, type StrokeType,
 } from './poses'
 
@@ -12,7 +13,6 @@ export type Profile = {
   affectedHand: 'left' | 'right'
   stroke: StrokeType
   severity: Severity
-  language: 'en' | 'hi'
 }
 
 export type PoseResult = { poseId: string; best: number; success: boolean; attempts: number }
@@ -67,7 +67,25 @@ export function resetAll(): void {
   }
 }
 
-export type NextPlan = Plan & { reasons: string[] }
+/** Why the plan looks the way it does. Stored as data and turned into text in the viewer's language. */
+export type Reason =
+  | { kind: 'base' }
+  | { kind: 'up'; a: number; b: number; level: Difficulty }
+  | { kind: 'down'; score: number; level: Difficulty }
+  | { kind: 'keep'; score: number; level: Difficulty }
+  | { kind: 'ladder'; upgrades: [string, string][] }
+
+export type NextPlan = Plan & { reasons: Reason[] }
+
+export function reasonText(t: T, plan: Plan, r: Reason): string {
+  switch (r.kind) {
+    case 'base': return planWhy(t, plan.id)
+    case 'up': return t('reason.up', { a: r.a, b: r.b, level: t(`difficulty.${r.level}`) })
+    case 'down': return t('reason.down', { score: r.score, level: t(`difficulty.${r.level}`) })
+    case 'keep': return t('reason.keep', { score: r.score, level: t(`difficulty.${r.level}`) })
+    case 'ladder': return t('reason.ladder', { list: r.upgrades.map(([a, b]) => `${poseName(t, a)} → ${poseName(t, b)}`).join(', ') })
+  }
+}
 
 /**
  * The plan for the next session: the profile's base plan, adapted by history.
@@ -77,7 +95,7 @@ export type NextPlan = Plan & { reasons: string[] }
  */
 export function nextPlan(profile: Profile, sessions: SessionRecord[]): NextPlan {
   const base = planFor(profile.stroke, profile.severity)
-  const reasons: string[] = [base.why]
+  const reasons: Reason[] = [{ kind: 'base' }]
   if (sessions.length === 0) return { ...base, reasons }
 
   const last = sessions[sessions.length - 1]
@@ -86,12 +104,12 @@ export function nextPlan(profile: Profile, sessions: SessionRecord[]): NextPlan 
 
   if (lastTwo.length === 2 && lastTwo.every(s => s.avgScore >= 85) && level < 2) {
     level += 1
-    reasons.push(`Scored ${lastTwo.map(s => s.avgScore).join('% and ')}% in the last two sessions: stepping up to ${DIFFICULTY_ORDER[level]}.`)
+    reasons.push({ kind: 'up', a: lastTwo[0].avgScore, b: lastTwo[1].avgScore, level: DIFFICULTY_ORDER[level] })
   } else if (last.avgScore < 50 && level > 0) {
     level -= 1
-    reasons.push(`Last session averaged ${last.avgScore}%: easing to ${DIFFICULTY_ORDER[level]} so practice stays achievable.`)
+    reasons.push({ kind: 'down', score: last.avgScore, level: DIFFICULTY_ORDER[level] })
   } else {
-    reasons.push(`Keeping ${DIFFICULTY_ORDER[level]} difficulty based on the last session (${last.avgScore}%).`)
+    reasons.push({ kind: 'keep', score: last.avgScore, level: DIFFICULTY_ORDER[level] })
   }
 
   const mastered = new Set<string>()
@@ -102,7 +120,7 @@ export function nextPlan(profile: Profile, sessions: SessionRecord[]): NextPlan 
     }
   }
   const { poses, upgrades } = progressPoses(base.poses, mastered)
-  if (upgrades.length) reasons.push(`Mastered two sessions in a row, so moving up: ${upgrades.join(', ')}.`)
+  if (upgrades.length) reasons.push({ kind: 'ladder', upgrades })
 
   return { ...base, poses, difficulty: DIFFICULTY_ORDER[level], reasons }
 }

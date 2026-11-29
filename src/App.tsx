@@ -6,12 +6,14 @@ import Calibrate from './pages/Calibrate'
 import Session from './pages/Session'
 import Progress from './pages/Progress'
 import { getProfile } from './lib/store'
+import { LanguageSelect, useI18n } from './i18n'
 
 function NeedsProfile({ children }: { children: ReactNode }) {
   return getProfile() ? <>{children}</> : <Navigate to="/setup" replace />
 }
 
 export default function App() {
+  const { t } = useI18n()
   return (
     <div className="app">
       <header className="topbar">
@@ -20,11 +22,12 @@ export default function App() {
           <span>Neuros</span>
         </NavLink>
         <nav>
-          <NavLink to="/setup">Profile &amp; plan</NavLink>
-          <NavLink to="/calibrate">Healthy hand</NavLink>
-          <NavLink to="/session">Session</NavLink>
-          <NavLink to="/progress">Progress</NavLink>
+          <NavLink to="/setup">{t('nav.setup')}</NavLink>
+          <NavLink to="/calibrate">{t('nav.calibrate')}</NavLink>
+          <NavLink to="/session">{t('nav.session')}</NavLink>
+          <NavLink to="/progress">{t('nav.progress')}</NavLink>
         </nav>
+        <LanguageSelect />
       </header>
       <main>
         <Routes>
@@ -36,9 +39,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="footer">
-        Neuros prototype · runs fully in your browser · camera video never leaves this device
-      </footer>
+      <footer className="footer">{t('footer')}</footer>
     </div>
   )
 }

@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
-import { POSES } from '../lib/poses'
-import { getProfile, getSessions, nextPlan, type SessionRecord } from '../lib/store'
+import { useI18n } from '../i18n'
+import { POSES, planTitle, poseName } from '../lib/poses'
+import { getProfile, getSessions, nextPlan, reasonText, type SessionRecord } from '../lib/store'
 
-function TrendChart({ sessions }: { sessions: SessionRecord[] }) {
+function TrendChart({ sessions, label }: { sessions: SessionRecord[]; label: string }) {
   const W = 640
   const H = 220
   const pad = { l: 40, r: 16, t: 16, b: 28 }
@@ -12,7 +13,7 @@ function TrendChart({ sessions }: { sessions: SessionRecord[] }) {
   const line = (key: 'avgScore' | 'successRate') => sessions.map((s, i) => `${i ? 'L' : 'M'}${x(i)},${y(s[key])}`).join(' ')
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Match and pass rate per session">
+    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={label}>
       {[0, 25, 50, 75, 100].map(v => (
         <g key={v}>
           <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="grid" />
@@ -23,8 +24,8 @@ function TrendChart({ sessions }: { sessions: SessionRecord[] }) {
       <path d={line('avgScore')} className="line primary" />
       {sessions.map((s, i) => (
         <g key={s.id}>
-          <circle cx={x(i)} cy={y(s.avgScore)} r={4.5} className="dot primary"><title>{`Session ${i + 1}: ${s.avgScore}% match`}</title></circle>
-          <circle cx={x(i)} cy={y(s.successRate)} r={3.5} className="dot secondary"><title>{`Session ${i + 1}: ${s.successRate}% passed`}</title></circle>
+          <circle cx={x(i)} cy={y(s.avgScore)} r={4.5} className="dot primary"><title>{`${i + 1}: ${s.avgScore}%`}</title></circle>
+          <circle cx={x(i)} cy={y(s.successRate)} r={3.5} className="dot secondary"><title>{`${i + 1}: ${s.successRate}%`}</title></circle>
           <text x={x(i)} y={H - 8} textAnchor="middle" className="axis">{i + 1}</text>
         </g>
       ))}
@@ -33,6 +34,7 @@ function TrendChart({ sessions }: { sessions: SessionRecord[] }) {
 }
 
 export default function Progress() {
+  const { t, lang } = useI18n()
   const profile = getProfile()!
   const sessions = getSessions()
   const plan = nextPlan(profile, sessions)
@@ -41,17 +43,16 @@ export default function Progress() {
     return (
       <div className="page narrow">
         <div className="panel">
-          <h1>No sessions yet</h1>
-          <p>Complete your first session and your progress will appear here.</p>
-          <Link to="/session" className="btn primary">Start a session</Link>
+          <h1>{t('progress.emptyTitle')}</h1>
+          <p>{t('progress.emptyText')}</p>
+          <Link to="/session" className="btn primary">{t('progress.start')}</Link>
         </div>
       </div>
     )
   }
 
   const last = sessions[sessions.length - 1]
-  const first = sessions[0]
-  const change = last.avgScore - first.avgScore
+  const change = last.avgScore - sessions[0].avgScore
   const totalMin = Math.round(sessions.reduce((s, x) => s + x.durationSec, 0) / 60)
 
   // Best match per pose over all sessions, to show which movements are improving.
@@ -60,40 +61,42 @@ export default function Progress() {
 
   return (
     <div className="page">
-      <h1>{profile.name}'s progress</h1>
+      <h1>{t('progress.title', { name: profile.name })}</h1>
       <div className="stats wide">
-        <div><span>{sessions.length}</span><small>sessions</small></div>
-        <div><span>{last.avgScore}%</span><small>latest match</small></div>
-        <div><span>{change >= 0 ? '+' : ''}{change}</span><small>points since first session</small></div>
-        <div><span>{totalMin} min</span><small>total practice</small></div>
+        <div><span>{sessions.length}</span><small>{t('progress.sessions')}</small></div>
+        <div><span>{last.avgScore}%</span><small>{t('progress.latest')}</small></div>
+        <div><span>{change >= 0 ? '+' : ''}{change}</span><small>{t('progress.change')}</small></div>
+        <div><span>{t('unit.minutes', { n: totalMin })}</span><small>{t('progress.total')}</small></div>
       </div>
 
       <div className="two-col">
         <section className="panel">
-          <h2>Trend</h2>
-          <TrendChart sessions={sessions} />
-          <div className="legend"><span className="key primary" /> average best match <span className="key secondary" /> attempts passed</div>
+          <h2>{t('progress.trend')}</h2>
+          <TrendChart sessions={sessions} label={t('progress.trend')} />
+          <div className="legend">
+            <span className="key primary" /> {t('progress.legendMatch')} <span className="key secondary" /> {t('progress.legendPassed')}
+          </div>
         </section>
 
         <section className="panel">
-          <p className="eyebrow">Next session</p>
-          <h2>{plan.title} · {plan.difficulty}</h2>
-          <ul className="reasons">{plan.reasons.map(r => <li key={r}>{r}</li>)}</ul>
+          <p className="eyebrow">{t('progress.next')}</p>
+          <h2>{planTitle(t, plan.id)} · {t(`difficulty.${plan.difficulty}`)}</h2>
+          <ul className="reasons">{plan.reasons.map((r, i) => <li key={i}>{reasonText(t, plan, r)}</li>)}</ul>
           <div className="pose-list compact">
-            {plan.poses.map((id, i) => <span className="tag" key={`${id}-${i}`}>{POSES[id].emoji} {POSES[id].name}</span>)}
+            {plan.poses.map((id, i) => <span className="tag" key={`${id}-${i}`}>{POSES[id].emoji} {poseName(t, id)}</span>)}
           </div>
-          <Link to="/session" className="btn primary">Start next session</Link>
+          <Link to="/session" className="btn primary">{t('progress.startNext')}</Link>
         </section>
       </div>
 
       <section className="panel">
-        <h2>By movement</h2>
+        <h2>{t('progress.byMovement')}</h2>
         <table className="table">
-          <thead><tr><th>Pose</th><th>First</th><th>Latest</th><th>Best ever</th></tr></thead>
+          <thead><tr><th>{t('table.pose')}</th><th>{t('table.first')}</th><th>{t('table.latest')}</th><th>{t('table.bestEver')}</th></tr></thead>
           <tbody>
             {[...perPose.entries()].map(([id, scores]) => (
               <tr key={id}>
-                <td>{POSES[id].emoji} {POSES[id].name}</td>
+                <td>{POSES[id].emoji} {poseName(t, id)}</td>
                 <td>{scores[0]}%</td>
                 <td>{scores[scores.length - 1]}%</td>
                 <td>{Math.max(...scores)}%</td>
@@ -104,18 +107,20 @@ export default function Progress() {
       </section>
 
       <section className="panel">
-        <h2>Session log</h2>
+        <h2>{t('progress.log')}</h2>
         <table className="table">
-          <thead><tr><th>#</th><th>Date</th><th>Difficulty</th><th>Match</th><th>Passed</th><th>Time</th></tr></thead>
+          <thead>
+            <tr><th>#</th><th>{t('table.date')}</th><th>{t('table.difficulty')}</th><th>{t('table.match')}</th><th>{t('table.passed')}</th><th>{t('table.time')}</th></tr>
+          </thead>
           <tbody>
             {[...sessions].reverse().map((s, i) => (
               <tr key={s.id}>
                 <td>{sessions.length - i}</td>
-                <td>{new Date(s.date).toLocaleString()}</td>
-                <td>{s.difficulty}</td>
+                <td>{new Date(s.date).toLocaleString(`${lang}-IN`)}</td>
+                <td>{t(`difficulty.${s.difficulty}`)}</td>
                 <td>{s.avgScore}%</td>
                 <td>{s.successRate}%</td>
-                <td>{Math.round(s.durationSec / 60)} min</td>
+                <td>{t('unit.minutes', { n: Math.round(s.durationSec / 60) })}</td>
               </tr>
             ))}
           </tbody>

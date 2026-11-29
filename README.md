@@ -4,7 +4,7 @@
 
 Neuros is a webcam-based hand rehabilitation coach for people recovering from a stroke. It records the shape of the
 patient's healthy hand, then guides the affected hand towards that shape, finger by finger, with live scores and spoken
-instructions in English or Hindi. Every session adapts the next one.
+instructions in six languages (English, Hindi, Bengali, Tamil, Telugu, Marathi). Every session adapts the next one.
 
 Everything runs in the browser: no account, no server-side processing, no API keys. Camera video never leaves the device.
 
@@ -55,7 +55,7 @@ flowchart LR
     E -->|adapts| B
 ```
 
-1. **Profile.** Affected hand, stroke type (ischemic / hemorrhagic / unknown), severity and coach language.
+1. **Profile.** Affected hand, stroke type (ischemic / hemorrhagic / unknown) and severity.
 2. **Plan.** Rules turn the profile into a list of poses and a starting difficulty, and show why.
 3. **Healthy hand.** The patient holds each pose with the unaffected hand; 30 frames are averaged into a personal target.
 4. **Session.** The affected hand performs the poses. Each pose must be held above the pass bar for a set time.
@@ -130,7 +130,7 @@ A small rule engine (`src/lib/coach.ts`) decides what to say, at most once every
 | Two missed attempts on the same pose | Eases it: pass bar −10 points, partial movement counts |
 | A success while eased | Back to the full pass bar |
 
-Messages are spoken with the browser's built-in speech synthesis (English or Hindi), so voice needs no key. The
+Messages are spoken with the browser's built-in speech synthesis in the chosen language, so voice needs no key. The
 fingers that are off target are drawn amber on the live skeleton, and per-finger bars show actual vs. target.
 
 ### Adapting between sessions
@@ -170,10 +170,13 @@ WebAssembly runtime and hand model are loaded from public CDNs on first use.
 ```
 src/
 ├── main.tsx, App.tsx          App shell and routes
+├── i18n/
+│   ├── index.tsx              Language context, switcher, translate(), voice detection
+│   └── en, hi, bn, ta, te, mr Dictionaries (every key required in every language)
 ├── lib/
 │   ├── handMath.ts            Joint angles, finger curls, pinch gap, fingertip speed
 │   ├── poses.ts               Pose library, scoring, plan rules, progression ladders
-│   ├── coach.ts               Coaching rules, English/Hindi phrases, speech
+│   ├── coach.ts               Coaching rules and speech
 │   ├── store.ts               localStorage persistence and next-session adaptation
 │   └── useHandTracker.ts      Webcam + MediaPipe loop
 ├── components/
@@ -187,9 +190,24 @@ src/
     └── Progress.tsx           Trend chart, per-pose history, next plan
 ```
 
+## Languages
+
+Stroke survivors deserve instructions in the language they think in. The whole app (interface, pose instructions,
+plan explanations and the spoken coach) is available in:
+
+| English | हिन्दी Hindi | বাংলা Bengali | தமிழ் Tamil | తెలుగు Telugu | मराठी Marathi |
+|---|---|---|---|---|---|
+
+- Switch at any time from the 🌐 menu in the header; the choice is remembered on the device.
+- On first visit the browser's language is used when it is one of these.
+- Plan reasons are stored as data, not text, so the same history reads correctly in any language.
+- Each dictionary is type-checked against English: a missing translation fails the build.
+- Voice uses the browser's installed voices. If none is installed for the chosen language, the coach shows its messages
+  as text and says so.
+
 ## Tech stack
 
-React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web Speech API · SVG charts · nginx · Docker
+React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web Speech API · custom i18n · SVG charts · nginx · Docker
 
 ## Privacy
 
@@ -201,7 +219,7 @@ React 19 · TypeScript · Vite · React Router · MediaPipe Tasks Vision · Web 
 
 - Therapist view: share progress with a physiotherapist remotely.
 - Arm and shoulder exercises with MediaPipe Pose.
-- More languages for the voice coach.
+- More languages (Gujarati, Kannada, Malayalam, Punjabi, Odia).
 - Optional ESP32 glove with flex sensors and haptic feedback.
 - Clinical pilot with a physiotherapy partner.
 

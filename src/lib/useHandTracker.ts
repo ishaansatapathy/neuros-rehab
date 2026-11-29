@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import type { Point } from './handMath'
+import type { MessageKey } from '../i18n'
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm'
 const MODEL_URL =
@@ -47,7 +48,7 @@ export function useHandTracker(onFrame: (f: HandFrame) => void) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const callback = useRef(onFrame)
   const [status, setStatus] = useState<TrackerStatus>('loading')
-  const [message, setMessage] = useState('Loading hand tracking model…')
+  const [message, setMessage] = useState<MessageKey | ''>('cam.loading')
 
   useEffect(() => {
     callback.current = onFrame
@@ -67,7 +68,7 @@ export function useHandTracker(onFrame: (f: HandFrame) => void) {
         })
       } catch {
         setStatus('no-camera')
-        setMessage('Camera not available. Allow camera access in your browser and reload the page.')
+        setMessage('cam.noCamera')
         return
       }
       const video = videoRef.current
@@ -80,7 +81,7 @@ export function useHandTracker(onFrame: (f: HandFrame) => void) {
         landmarker = await getLandmarker()
       } catch {
         setStatus('error')
-        setMessage('Could not load the hand tracking model. Check the internet connection and reload.')
+        setMessage('cam.modelError')
         return
       }
       if (cancelled) return

@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CameraView from '../components/CameraView'
 import FingerBars from '../components/FingerBars'
-import { coachTick, phrase, setVoice, speak, type CoachState } from '../lib/coach'
+import { useI18n } from '../i18n'
+import { coachTick, setVoice, speak, type CoachState } from '../lib/coach'
 import { fingerCurls, fingerOfJoint, FINGERS, pinchGap, tipSpeed, type Curls, type Point } from '../lib/handMath'
-import { DIFFICULTY, POSES, scorePose, weakestFinger, type PoseScore } from '../lib/poses'
-import { getProfile, getReferences, getSessions, nextPlan, saveSession, type PoseResult, type SessionRecord } from '../lib/store'
+import { DIFFICULTY, POSES, planTitle, poseCue, poseName, scorePose, weakestFinger, type PoseScore } from '../lib/poses'
+import { getProfile, getReferences, getSessions, nextPlan, reasonText, saveSession, type PoseResult, type SessionRecord } from '../lib/store'
 import { useHandTracker, type HandFrame } from '../lib/useHandTracker'
 
 /** Time allowed per attempt before it counts as a miss. */
@@ -28,11 +29,11 @@ type View = {
 }
 
 export default function Session() {
+  const { t, lang, voiceAvailable } = useI18n()
   const [profile] = useState(() => getProfile()!)
-  const plan = useMemo(() => nextPlan(profile, getSessions()), [profile])
+  const [plan] = useState(() => nextPlan(profile, getSessions()))
   const refs = useMemo(getReferences, [])
   const diff = DIFFICULTY[plan.difficulty]
-  const lang = profile.language
 
   // Rounds: the whole pose list is repeated `reps` times, so the same pose comes back after a rest.
   const queue = useMemo(() => Array.from({ length: diff.reps }, () => plan.poses).flat(), [plan, diff.reps])
@@ -59,28 +60,29 @@ export default function Session() {
     tallies: {} as Record<string, Tally>,
   })
 
-  const tally = (id: string): Tally => {
-    const t = live.current.tallies
-    if (!t[id]) t[id] = { best: 0, successes: 0, attempts: 0, misses: 0, assisted: false }
-    return t[id]
+  function tally(id: string): Tally {
+    const all = live.current.tallies
+    if (!all[id]) all[id] = { best: 0, successes: 0, attempts: 0, misses: 0, assisted: false }
+    return all[id]
   }
 
-  const say = useCallback((text: string) => {
+  function say(text: string) {
     live.current.coachText = text
     speak(text, lang)
-  }, [lang])
+  }
 
-  const finish = useCallback(() => {
+  function finish() {
     const l = live.current
+    if (l.stage === 'done') return
     l.stage = 'done'
     const results: PoseResult[] = [...new Set(plan.poses)].map(id => {
-      const t = tally(id)
-      return { poseId: id, best: t.best, success: t.successes > 0, attempts: t.attempts }
+      const tl = tally(id)
+      return { poseId: id, best: tl.best, success: tl.successes > 0, attempts: tl.attempts }
     })
     const attempted = results.filter(r => r.attempts > 0)
     const avg = attempted.length ? Math.round(attempted.reduce((s, r) => s + r.best, 0) / attempted.length) : 0
-    const totalAttempts = Object.values(l.tallies).reduce((s, t) => s + t.attempts, 0)
-    const totalSuccess = Object.values(l.tallies).reduce((s, t) => s + t.successes, 0)
+    const totalAttempts = Object.values(l.tallies).reduce((s, x) => s + x.attempts, 0)
+    const totalSuccess = Object.values(l.tallies).reduce((s, x) => s + x.successes, 0)
     const record: SessionRecord = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       date: new Date().toISOString(),
@@ -93,22 +95,21 @@ export default function Session() {
     if (totalAttempts > 0) saveSession(record)
     setSummary(record)
     setStage('done')
-    say(phrase(lang, 'done'))
-  }, [plan, lang, say])
+    say(t('coach.done'))
+  }
 
-  const advance = useCallback((success: boolean, now: number) => {
+  function advance(success: boolean, now: number) {
     const l = live.current
-    const id = queue[l.index]
-    const t = tally(id)
+    const tl = tally(queue[l.index])
     if (l.sawHand) {
-      t.attempts += 1
+      tl.attempts += 1
       if (success) {
-        t.successes += 1
-        t.misses = 0
-        t.assisted = false
+        tl.successes += 1
+        tl.misses = 0
+        tl.assisted = false
       } else {
-        t.misses += 1
-        if (t.misses >= MISSES_TO_ASSIST && !t.assisted) t.assisted = true
+        tl.misses += 1
+        if (tl.misses >= MISSES_TO_ASSIST) tl.assisted = true
       }
     }
     l.index += 1
@@ -121,11 +122,12 @@ export default function Session() {
     }
     setIndex(l.index)
     const nextId = queue[l.index]
-    const next = phrase(lang, 'next', { p: POSES[nextId].name })
-    say(success ? `${phrase(lang, 'success')} ${next}` : tally(nextId).assisted ? `${next} ${phrase(lang, 'assist')}` : next)
-  }, [queue, finish, lang, say])
+    const next = t('coach.next', { p: poseName(t, nextId) })
+    say(success ? `${t('coach.success')} ${next}` : tally(nextId).assisted ? `${next} ${t('coach.assist')}` : next)
+  }
 
-  const onFrame = (f: HandFrame) => {
+  // Runs for every camera frame. The tracker reads it through a ref, so it always sees this render's language.
+  function onFrame(f: HandFrame) {
     const l = live.current
     const now = f.time
     let curls: Curls | null = null
@@ -134,19 +136,18 @@ export default function Session() {
 
     if (l.stage === 'running') {
       const id = queue[l.index]
-      const pose = POSES[id]
-      const t = tally(id)
-      const passBar = diff.passBar - (t.assisted ? ASSIST_DROP : 0)
+      const tl = tally(id)
+      const passBar = diff.passBar - (tl.assisted ? ASSIST_DROP : 0)
 
       if (f.world) {
         curls = fingerCurls(f.world)
-        result = scorePose(pose, curls, pinchGap(f.world), refs[id])
+        result = scorePose(POSES[id], curls, pinchGap(f.world), refs[id])
         speed = l.prevWorld ? tipSpeed(l.prevWorld, f.world, now - l.prevTime) : 0
         l.prevWorld = f.world
         l.prevTime = now
         l.lastSeen = now
         l.sawHand = true
-        t.best = Math.max(t.best, result.score)
+        tl.best = Math.max(tl.best, result.score)
 
         if (result.score >= passBar) {
           if (l.holdStart === null) l.holdStart = now
@@ -170,7 +171,7 @@ export default function Session() {
       const msg = coachTick(
         { now, handVisible: !!f.world, lastSeenAt: l.lastSeen, speed, score: result?.score ?? 0, passBar, weakest: result ? weakestFinger(result) : null },
         l.coach,
-        lang,
+        t,
       )
       if (msg) say(msg)
     } else if (f.world) {
@@ -195,16 +196,10 @@ export default function Session() {
   function start() {
     const l = live.current
     const now = performance.now()
-    l.stage = 'running'
-    l.index = 0
-    l.attemptStart = now
-    l.startedAt = now
-    l.lastSeen = now
-    l.holdStart = null
-    l.tallies = {}
+    Object.assign(l, { stage: 'running', index: 0, attemptStart: now, startedAt: now, lastSeen: now, holdStart: null, tallies: {} })
     setIndex(0)
     setStage('running')
-    say(phrase(lang, 'next', { p: POSES[queue[0]].name }))
+    say(t('coach.next', { p: poseName(t, queue[0]) }))
   }
 
   function toggleVoice() {
@@ -216,28 +211,32 @@ export default function Session() {
   const offFingers = new Set(view.result?.fingers.filter(f => f.score < 0.7).map(f => FINGERS.indexOf(f.finger)) ?? [])
   const jointColor = (id: number) => (offFingers.has(fingerOfJoint(id)) ? '#f59e0b' : '#5eead4')
 
-  const pose = POSES[queue[Math.min(index, queue.length - 1)]]
-  const t = live.current.tallies[pose.id]
-  const passBar = diff.passBar - (t?.assisted ? ASSIST_DROP : 0)
+  const poseId = queue[Math.min(index, queue.length - 1)]
+  const pose = POSES[poseId]
+  const current = live.current.tallies[poseId]
+  const passBar = diff.passBar - (current?.assisted ? ASSIST_DROP : 0)
   const score = view.result?.score ?? 0
+  const level = t(`difficulty.${plan.difficulty}`)
 
   if (stage === 'done' && summary) {
+    const mins = Math.floor(summary.durationSec / 60)
+    const secs = summary.durationSec % 60
     return (
       <div className="page narrow">
         <div className="panel">
-          <p className="eyebrow">Session complete</p>
-          <h1>Great work, {profile.name}!</h1>
+          <p className="eyebrow">{t('done.eyebrow')}</p>
+          <h1>{t('done.title', { name: profile.name })}</h1>
           <div className="stats">
-            <div><span>{summary.avgScore}%</span><small>average best match</small></div>
-            <div><span>{summary.successRate}%</span><small>attempts passed</small></div>
-            <div><span>{Math.floor(summary.durationSec / 60)}m {summary.durationSec % 60}s</span><small>duration</small></div>
+            <div><span>{summary.avgScore}%</span><small>{t('done.avg')}</small></div>
+            <div><span>{summary.successRate}%</span><small>{t('done.passed')}</small></div>
+            <div><span>{mins}:{String(secs).padStart(2, '0')}</span><small>{t('done.duration')}</small></div>
           </div>
           <table className="table">
-            <thead><tr><th>Pose</th><th>Best match</th><th>Attempts</th><th>Passed</th></tr></thead>
+            <thead><tr><th>{t('table.pose')}</th><th>{t('table.best')}</th><th>{t('table.attempts')}</th><th>{t('table.passed')}</th></tr></thead>
             <tbody>
               {summary.results.map(r => (
                 <tr key={r.poseId}>
-                  <td>{POSES[r.poseId].emoji} {POSES[r.poseId].name}</td>
+                  <td>{POSES[r.poseId].emoji} {poseName(t, r.poseId)}</td>
                   <td>{r.best}%</td>
                   <td>{r.attempts}</td>
                   <td>{r.success ? '✓' : '–'}</td>
@@ -246,8 +245,8 @@ export default function Session() {
             </tbody>
           </table>
           <div className="row">
-            <Link to="/progress" className="btn primary">See progress &amp; next plan</Link>
-            <button className="btn ghost" onClick={() => window.location.reload()}>Practise again</button>
+            <Link to="/progress" className="btn primary">{t('done.progress')}</Link>
+            <button className="btn ghost" onClick={() => window.location.reload()}>{t('done.again')}</button>
           </div>
         </div>
       </div>
@@ -257,25 +256,21 @@ export default function Session() {
   const overlay = stage === 'running' && (
     <>
       <div className="score-badge" data-pass={score >= passBar}>{score}%</div>
-      {view.holdPct > 0 && <div className="hold-ring"><div style={{ width: `${view.holdPct * 100}%` }} /><span>Hold…</span></div>}
+      {view.holdPct > 0 && <div className="hold-ring"><div style={{ width: `${view.holdPct * 100}%` }} /><span>{t('session.hold')}</span></div>}
       {view.coach && <div className="coach-bubble">🗣️ {view.coach}</div>}
     </>
   )
 
+  const camMessage = status === 'ready' ? (view.landmarks ? '' : t('cam.showAffected')) : message ? t(message) : ''
+
   return (
     <div className="page session-layout">
       <div>
-        <CameraView
-          videoRef={videoRef}
-          landmarks={view.landmarks}
-          jointColor={jointColor}
-          overlay={overlay}
-          message={status === 'ready' ? (view.landmarks ? '' : 'Show your affected hand to the camera') : message}
-        />
+        <CameraView videoRef={videoRef} landmarks={view.landmarks} jointColor={jointColor} overlay={overlay} message={camMessage} />
         {stage === 'running' && (
           <div className="progress-strip">
             {queue.map((id, i) => (
-              <span key={i} className={i < index ? 'done' : i === index ? 'now' : ''} title={POSES[id].name}>{POSES[id].emoji}</span>
+              <span key={i} className={i < index ? 'done' : i === index ? 'now' : ''} title={poseName(t, id)}>{POSES[id].emoji}</span>
             ))}
           </div>
         )}
@@ -284,38 +279,42 @@ export default function Session() {
       <aside className="panel">
         {stage === 'ready' ? (
           <>
-            <p className="eyebrow">Step 3 · today's session · {plan.difficulty}</p>
-            <h1>{plan.title}</h1>
-            <ul className="reasons">{plan.reasons.map(r => <li key={r}>{r}</li>)}</ul>
+            <p className="eyebrow">{t('session.eyebrowReady', { level })}</p>
+            <h1>{planTitle(t, plan.id)}</h1>
+            <ul className="reasons">{plan.reasons.map((r, i) => <li key={i}>{reasonText(t, plan, r)}</li>)}</ul>
             <p>
-              {queue.length} attempts: {plan.poses.length} poses × {diff.reps} rounds. Hold each pose at {diff.passBar}% match
-              for {diff.holdMs / 1000}s. Use your <strong>{profile.affectedHand}</strong> hand.
+              {t('session.description', {
+                count: queue.length, poses: plan.poses.length, reps: diff.reps,
+                pass: diff.passBar, hold: diff.holdMs / 1000, hand: t(`hand.${profile.affectedHand}`),
+              })}
             </p>
             <button className="btn primary wide" disabled={status !== 'ready'} onClick={start}>
-              {status === 'ready' ? 'Start session' : 'Waiting for camera…'}
+              {status === 'ready' ? t('session.start') : t('session.waiting')}
             </button>
           </>
         ) : (
           <>
-            <p className="eyebrow">Attempt {index + 1} of {queue.length} · {Math.ceil(view.timeLeft / 1000)}s left</p>
-            <h1>{pose.emoji} {pose.name}</h1>
-            <p>{pose.cue}</p>
+            <p className="eyebrow">{t('session.attempt', { i: index + 1, n: queue.length, s: Math.ceil(view.timeLeft / 1000) })}</p>
+            <h1>{pose.emoji} {poseName(t, poseId)}</h1>
+            <p>{poseCue(t, poseId)}</p>
             <div className="meter">
               <div className="meter-fill" style={{ width: `${score}%` }} data-pass={score >= passBar} />
               <div className="meter-bar" style={{ left: `${passBar}%` }} />
             </div>
             <p className="muted">
-              Pass at {passBar}%{t?.assisted ? ' (eased: partial movement counts)' : ''}
-              {refs[pose.id] ? ' · target: your healthy hand' : ' · target: standard pose'}
+              {t('session.passAt', { p: passBar })}
+              {current?.assisted ? t('session.eased') : ''}
+              {refs[poseId] ? t('session.targetHealthy') : t('session.targetStandard')}
             </p>
-            {pose.pinch ? <p className="muted">Bring the thumb and index tips together.</p> : <FingerBars curls={view.curls} results={view.result?.fingers} />}
+            {pose.pinch ? <p className="muted">{t('session.pinchHint')}</p> : <FingerBars curls={view.curls} results={view.result?.fingers} />}
             <div className="row">
-              <button className="btn ghost" onClick={() => advance(false, performance.now())}>Skip pose</button>
-              <button className="btn ghost" onClick={finish}>End session</button>
+              <button className="btn ghost" onClick={() => advance(false, performance.now())}>{t('session.skip')}</button>
+              <button className="btn ghost" onClick={finish}>{t('session.end')}</button>
             </div>
           </>
         )}
-        <button className="btn link" onClick={toggleVoice}>{voice ? '🔊 Voice on' : '🔇 Voice off'}</button>
+        <button className="btn link" onClick={toggleVoice}>{voice ? t('voice.on') : t('voice.off')}</button>
+        {voice && !voiceAvailable && <p className="muted">{t('lang.noVoice')}</p>}
       </aside>
     </div>
   )

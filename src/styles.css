@@ -176,3 +176,8 @@ input, select {
 .key.primary { background: var(--brand); }
 .key.secondary { background: var(--warn); }
 .stats.wide { margin-bottom: 16px; }
+
+/* Language switcher */
+.lang-select { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+.lang-select select { width: auto; margin: 0; padding: 6px 10px; border-radius: 999px; font-size: 0.9rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
