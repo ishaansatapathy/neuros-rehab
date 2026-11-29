@@ -211,3 +211,9 @@ input, select {
 .voice-hint-line { color: var(--brand-strong); font-size: 0.9rem; margin: 8px 0 0; }
 .voice-cta { margin: 0 0 4px; }
 .voice-cta.live { background: #dc2626; }
+
+/* Landing: face & mouth feature */
+.feature-face { display: flex; gap: 24px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.feature-face p { color: var(--muted); }
+.feature-emoji { font-size: 2.6rem; letter-spacing: 6px; flex: none; }
+@media (max-width: 640px) { .feature-face { flex-direction: column; align-items: flex-start; } }

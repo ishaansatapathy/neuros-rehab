@@ -62,6 +62,15 @@ export default function Landing() {
         </div>
       </section>
 
+      <section className="feature-face">
+        <div className="feature-emoji" aria-hidden>😁 😗 😮</div>
+        <div>
+          <h2>{t('landing.face.title')}</h2>
+          <p>{t('landing.face.text')}</p>
+          <Link to="/face" className="btn ghost">{t('landing.face.button')}</Link>
+        </div>
+      </section>
+
       <section className="cta">
         <h2>{t('cta.title')}</h2>
         <p>{t('cta.text')}</p>

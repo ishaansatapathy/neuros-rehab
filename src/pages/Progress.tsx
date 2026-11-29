@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { POSES, planTitle, poseName } from '../lib/poses'
-import { getProfile, getSessions, nextPlan, reasonText, type SessionRecord } from '../lib/store'
+import { getFaceSessions, getProfile, getSessions, nextPlan, reasonText, type SessionRecord } from '../lib/store'
 
 function TrendChart({ sessions, label }: { sessions: SessionRecord[]; label: string }) {
   const W = 640
@@ -33,6 +33,36 @@ function TrendChart({ sessions, label }: { sessions: SessionRecord[]; label: str
   )
 }
 
+function FaceProgress() {
+  const { t, lang } = useI18n()
+  const face = getFaceSessions()
+  return (
+    <section className="panel">
+      <h2>😁 {t('progress.face')}</h2>
+      {face.length === 0 ? (
+        <>
+          <p className="muted">{t('progress.faceEmpty')}</p>
+          <Link to="/face" className="btn ghost">{t('landing.face.button')}</Link>
+        </>
+      ) : (
+        <table className="table">
+          <thead><tr><th>#</th><th>{t('table.date')}</th><th>{t('table.match')}</th><th>{t('table.symmetry')}</th></tr></thead>
+          <tbody>
+            {[...face].reverse().map((s, i) => (
+              <tr key={s.id}>
+                <td>{face.length - i}</td>
+                <td>{new Date(s.date).toLocaleString(`${lang}-IN`)}</td>
+                <td>{s.avgScore}%</td>
+                <td>{s.smileSymmetry === null ? '–' : `${s.smileSymmetry}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
 export default function Progress() {
   const { t, lang } = useI18n()
   const profile = getProfile()!
@@ -47,6 +77,7 @@ export default function Progress() {
           <p>{t('progress.emptyText')}</p>
           <Link to="/session" className="btn primary">{t('progress.start')}</Link>
         </div>
+        <FaceProgress />
       </div>
     )
   }
@@ -105,6 +136,8 @@ export default function Progress() {
           </tbody>
         </table>
       </section>
+
+      <FaceProgress />
 
       <section className="panel">
         <h2>{t('progress.log')}</h2>

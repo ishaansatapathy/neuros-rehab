@@ -1,14 +1,20 @@
 # Neuros
 
-**Your healthy hand teaches your recovering hand.**
+**Your healthy side teaches your recovering side.**
 
-Neuros is a **voice-first** hand rehabilitation coach for people recovering from a stroke. The patient talks to it:
-sets up their profile by answering spoken questions, and runs the whole exercise session with voice commands while the
-webcam watches their hand. It records the shape of the patient's healthy hand, then guides the affected hand towards
-that shape, finger by finger, with live scores and spoken coaching in six languages (English, Hindi, Bengali, Tamil,
-Telugu, Marathi). Every session adapts the next one.
+**Live demo: https://ishaansatapathy.github.io/neuros-rehab/** (Chrome or Edge, allow camera and microphone)
 
-No account, no API keys. Hand tracking runs in the browser and camera video never leaves the device.
+Neuros is a **voice-first** rehabilitation coach for people recovering from a stroke, for the **hand** and for the
+**face and mouth**. The patient talks to it: sets up their profile by answering spoken questions, and runs the whole
+exercise session with voice commands while the webcam watches.
+
+- **Hand:** it records the shape of the patient's healthy hand, then guides the affected hand towards that shape,
+  finger by finger.
+- **Face and mouth:** smile, kiss, open-wide and lips-to-the-side exercises; both sides of the mouth are measured and
+  the healthy side sets the target, so a lopsided smile is spotted and coached.
+
+Live scores and spoken coaching in six languages (English, Hindi, Bengali, Tamil, Telugu, Marathi). Every session
+adapts the next one. No account, no API keys. Tracking runs in the browser and camera video never leaves the device.
 
 ## Why voice-first
 
@@ -68,8 +74,24 @@ Without Docker (Node 22+):
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # voice parsing and hand geometry tests
+npm test           # voice parsing, hand geometry and face scoring tests
 ```
+
+## Deployment
+
+The app is static, so it can be hosted anywhere that serves files over **HTTPS** (browsers only allow the camera and
+microphone on HTTPS or localhost).
+
+**GitHub Pages** (how the live demo is hosted):
+
+```bash
+npm run build:pages          # builds for the /neuros-rehab/ path, adds 404.html so deep links work
+# publish the dist/ folder to the gh-pages branch, then in GitHub:
+# Settings → Pages → Source: Deploy from a branch → gh-pages / (root)
+```
+
+**Any server with Docker:** `docker compose up -d --build` serves the app on port 3000; put it behind HTTPS
+(for example Caddy or a cloud load balancer).
 
 ## The problem
 
@@ -192,12 +214,43 @@ When a session ends its results are stored and the next plan is computed (`nextP
 
 Every change is shown to the patient with its reason.
 
+### Face and mouth
+
+A stroke often weakens one side of the face: the mouth droops and smiling, speaking, eating and closing the lips get
+harder. The face page (`src/pages/FaceSession.tsx`, `src/lib/face.ts`) uses MediaPipe's **Face Landmarker**, which
+returns 52 expression *blendshapes* (0–1), several of them separately for the left and right side of the face.
+
+| Exercise | Measured with | Full movement at |
+|---|---|---|
+| 😁 Big smile | `mouthSmileLeft`, `mouthSmileRight` | 0.6 each |
+| 😗 Kiss | `mouthPucker` | 0.6 |
+| 😮 Open wide ("aah") | `jawOpen` | 0.5 |
+| 😏 Lips to the side | `mouthLeft`, `mouthRight` | 0.45 |
+
+For the two-sided exercises, the **healthy side is the target for the weak side**, just as the healthy hand is for the
+hand:
+
+```
+left, right = movement per side ÷ full movement        (0–1)
+symmetry    = weaker side ÷ stronger side               (1 = both sides equal)
+score       = 100 × average(left, right) × (0.6 + 0.4 × symmetry)
+```
+
+A lopsided smile therefore cannot reach full marks. The weaker side of the lips is drawn amber on the camera view, the
+two sides are shown as bars, and the coach names it: *"Lift the right side of your mouth a little more."* The best smile
+symmetry of each session is saved, so its improvement shows on the progress page. Voice commands work here too.
+
 ## Architecture
 
 ```mermaid
 flowchart TB
     subgraph Browser
         CAM[Webcam] --> MP[MediaPipe Hand Landmarker<br/>WASM / GPU]
+        CAM --> FL[MediaPipe Face Landmarker<br/>blendshapes]
+        FL --> FS[face<br/>per-side movement + symmetry]
+        FS --> UI
+        MIC[Microphone] --> VR[Speech recognition<br/>→ intents]
+        VR --> UI
         MP --> HM[handMath<br/>joint angles → finger curls, pinch gap]
         HM --> SC[poses<br/>score vs. healthy-hand or standard target]
         SC --> CO[coach<br/>rules → message + speech]
@@ -229,19 +282,21 @@ src/
 ├── lib/
 │   ├── handMath.ts            Joint angles, finger curls, pinch gap, fingertip speed
 │   ├── poses.ts               Pose library, scoring, plan rules, progression ladders
+│   ├── face.ts                Face and mouth exercises, per-side scoring, symmetry
 │   ├── coach.ts               Coaching rules and speech
 │   ├── store.ts               localStorage persistence and next-session adaptation
-│   └── useHandTracker.ts      Webcam + MediaPipe loop
+│   └── useHandTracker.ts      Webcam + MediaPipe loop (hand or face)
 ├── components/
-│   ├── CameraView.tsx         Mirrored video with the hand skeleton drawn on top
+│   ├── CameraView.tsx         Mirrored video with the hand skeleton or lip outline drawn on top
 │   └── FingerBars.tsx         Live bend per finger with target markers
 └── pages/
     ├── Landing.tsx            Problem, neuroplasticity, how it works
     ├── Setup.tsx              Profile (by voice or form) and generated plan
     ├── Calibrate.tsx          Healthy-hand recording, pose by pose
-    ├── Session.tsx            Live guided session and summary
-    └── Progress.tsx           Trend chart, per-pose history, next plan
-tests/                         node:test unit tests (voice parsing, hand geometry)
+    ├── Session.tsx            Live guided hand session and summary
+    ├── FaceSession.tsx        Live guided face and mouth session
+    └── Progress.tsx           Trend chart, per-pose history, face symmetry, next plan
+tests/                         node:test unit tests (voice parsing, hand geometry, face scoring)
 ```
 
 ## Languages

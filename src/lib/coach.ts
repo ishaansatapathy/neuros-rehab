@@ -20,7 +20,6 @@ export function setVoice(on: boolean): void {
   voiceOn = on
   if (!on) window.speechSynthesis?.cancel()
 }
-export const isVoiceOn = () => voiceOn
 
 /**
  * Listeners are told when the app starts and stops talking, so the microphone can pause meanwhile and the app never

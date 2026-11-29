@@ -184,6 +184,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       case 'setup': navigate('/setup'); return true
       case 'calibrate': navigate(getProfile() ? '/calibrate' : '/setup?voice=1'); return true
       case 'session': navigate(getProfile() ? '/session' : '/setup?voice=1'); return true
+      case 'face': navigate('/face'); return true
       case 'progress': navigate(getProfile() ? '/progress' : '/setup?voice=1'); return true
       case 'start': navigate(getProfile() ? '/session' : '/setup?voice=1'); return true
       case 'help': void say(t('voice.help')); return true

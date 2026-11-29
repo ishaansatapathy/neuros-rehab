@@ -8,7 +8,7 @@
 import type { Lang } from '../i18n'
 
 export type Command =
-  | 'home' | 'setup' | 'calibrate' | 'session' | 'progress'
+  | 'home' | 'setup' | 'calibrate' | 'session' | 'progress' | 'face'
   | 'start' | 'next' | 'repeat' | 'stop' | 'status' | 'record'
   | 'mute' | 'unmute' | 'help'
 export type Answer = 'yes' | 'no' | 'left' | 'right' | 'ischemic' | 'hemorrhagic' | 'unknown' | 'mild' | 'moderate' | 'severe'
@@ -18,6 +18,7 @@ type Table = Partial<Record<Command | Answer, string[]>>
 
 const KEYWORDS: Record<Lang, Table> = {
   en: {
+    face: ['face', 'mouth', 'smile exercise', 'facial'],
     home: ['home', 'main page', 'go back'],
     setup: ['profile', 'plan', 'setup', 'set up'],
     calibrate: ['healthy hand', 'calibrate', 'good hand'],
@@ -44,6 +45,7 @@ const KEYWORDS: Record<Lang, Table> = {
     severe: ['severe', 'very weak', 'a lot', "can't move", 'cannot move'],
   },
   hi: {
+    face: ['चेहरा', 'चेहरे', 'मुंह', 'मुँह'],
     home: ['होम', 'मुख्य पेज', 'वापस'],
     setup: ['प्रोफ़ाइल', 'प्रोफाइल', 'योजना', 'प्लान'],
     calibrate: ['स्वस्थ हाथ', 'अच्छा हाथ', 'सही हाथ'],
@@ -70,6 +72,7 @@ const KEYWORDS: Record<Lang, Table> = {
     severe: ['गंभीर', 'बहुत', 'ज़्यादा', 'ज्यादा'],
   },
   bn: {
+    face: ['মুখ', 'মুখের'],
     home: ['হোম', 'মূল পাতা'],
     setup: ['প্রোফাইল', 'পরিকল্পনা', 'প্ল্যান'],
     calibrate: ['সুস্থ হাত', 'ভালো হাত'],
@@ -96,6 +99,7 @@ const KEYWORDS: Record<Lang, Table> = {
     severe: ['গুরুতর', 'খুব বেশি'],
   },
   ta: {
+    face: ['முகம்', 'வாய்'],
     home: ['முகப்பு'],
     setup: ['சுயவிவரம்', 'திட்டம்'],
     calibrate: ['ஆரோக்கியமான கை', 'நல்ல கை'],
@@ -122,6 +126,7 @@ const KEYWORDS: Record<Lang, Table> = {
     severe: ['கடுமையான', 'மிகவும்'],
   },
   te: {
+    face: ['ముఖం', 'నోరు'],
     home: ['హోమ్'],
     setup: ['ప్రొఫైల్', 'ప్రణాళిక'],
     calibrate: ['ఆరోగ్యకరమైన చేయి', 'మంచి చేయి'],
@@ -148,6 +153,7 @@ const KEYWORDS: Record<Lang, Table> = {
     severe: ['తీవ్ర', 'చాలా'],
   },
   mr: {
+    face: ['चेहरा', 'तोंड'],
     home: ['होम', 'मुख्य पान'],
     setup: ['प्रोफाइल', 'योजना'],
     calibrate: ['निरोगी हात', 'चांगला हात'],
@@ -224,7 +230,7 @@ function scan(raw: string, lang: Lang, allowed: (i: Intent) => boolean): Parsed 
   return { best, all, text }
 }
 
-const COMMANDS = new Set<string>(['home', 'setup', 'calibrate', 'session', 'progress', 'start', 'next', 'repeat', 'stop', 'status', 'record', 'mute', 'unmute', 'help'])
+const COMMANDS = new Set<string>(['home', 'setup', 'calibrate', 'session', 'progress', 'face', 'start', 'next', 'repeat', 'stop', 'status', 'record', 'mute', 'unmute', 'help'])
 
 /** What command, if any, the user gave. */
 export function parseCommand(raw: string, lang: Lang): Parsed {

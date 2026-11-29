@@ -1,17 +1,19 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { fingerOfJoint, HAND_EDGES, type Point } from '../lib/handMath'
+import { HAND_EDGES, type Point } from '../lib/handMath'
 
 type Props = {
   videoRef: RefObject<HTMLVideoElement | null>
   landmarks: Point[] | null
+  /** Which landmarks to connect. Defaults to the hand skeleton; the face page passes the lip outline. */
+  edges?: [number, number][]
   /** Colour per landmark id (e.g. amber for fingers that are off target). */
   jointColor?: (id: number) => string
   overlay?: ReactNode
   message?: string
 }
 
-/** Mirrored webcam view with the tracked hand skeleton drawn on top. */
-export default function CameraView({ videoRef, landmarks, jointColor, overlay, message }: Props) {
+/** Mirrored webcam view with the tracked skeleton (hand) or outline (lips) drawn on top. */
+export default function CameraView({ videoRef, landmarks, edges = HAND_EDGES, jointColor, overlay, message }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
@@ -27,22 +29,26 @@ export default function CameraView({ videoRef, landmarks, jointColor, overlay, m
     ctx.clearRect(0, 0, w, h)
     if (!landmarks) return
 
+    const color = (id: number) => (jointColor ? jointColor(id) : '#5eead4')
     ctx.lineWidth = Math.max(3, w / 220)
     ctx.lineCap = 'round'
-    for (const [a, b] of HAND_EDGES) {
-      ctx.strokeStyle = jointColor ? jointColor(b) : '#5eead4'
+    const used = new Set<number>()
+    for (const [a, b] of edges) {
+      used.add(a)
+      used.add(b)
+      ctx.strokeStyle = color(b)
       ctx.beginPath()
       ctx.moveTo(landmarks[a].x * w, landmarks[a].y * h)
       ctx.lineTo(landmarks[b].x * w, landmarks[b].y * h)
       ctx.stroke()
     }
-    landmarks.forEach((p, id) => {
-      ctx.fillStyle = jointColor ? jointColor(id) : '#ffffff'
+    for (const id of used) {
+      ctx.fillStyle = color(id)
       ctx.beginPath()
-      ctx.arc(p.x * w, p.y * h, fingerOfJoint(id) === -1 ? 7 : 5, 0, Math.PI * 2)
+      ctx.arc(landmarks[id].x * w, landmarks[id].y * h, id === 0 ? 7 : 5, 0, Math.PI * 2)
       ctx.fill()
-    })
-  }, [landmarks, jointColor, videoRef])
+    }
+  }, [landmarks, edges, jointColor, videoRef])
 
   return (
     <div className="camera">

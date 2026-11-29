@@ -27,7 +27,16 @@ export type SessionRecord = {
   results: PoseResult[]
 }
 
-const KEYS = { profile: 'neuros.profile', refs: 'neuros.references', sessions: 'neuros.sessions' }
+export type FaceSessionRecord = {
+  id: string
+  date: string
+  avgScore: number
+  /** Best smile symmetry reached, 0-100 (100 = both sides equal). */
+  smileSymmetry: number | null
+  results: { id: string; best: number; success: boolean }[]
+}
+
+const KEYS = { profile: 'neuros.profile', refs: 'neuros.references', sessions: 'neuros.sessions', face: 'neuros.faceSessions' }
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -57,6 +66,11 @@ export function saveReference(poseId: string, curls: Curls): void {
 export const getSessions = () => read<SessionRecord[]>(KEYS.sessions, [])
 export function saveSession(s: SessionRecord): void {
   write(KEYS.sessions, [...getSessions(), s])
+}
+
+export const getFaceSessions = () => read<FaceSessionRecord[]>(KEYS.face, [])
+export function saveFaceSession(s: FaceSessionRecord): void {
+  write(KEYS.face, [...getFaceSessions(), s])
 }
 
 export function resetAll(): void {
