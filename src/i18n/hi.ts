@@ -196,7 +196,7 @@ const hi: Record<MessageKey, string> = {
   'progress.byMovement': 'हरकत के अनुसार',
   'progress.log': 'सेशन रिकॉर्ड',
 
-  'voice.micOn': 'सुन रहा हूँ… अब बोलिए',
+  "voice.micOn": "🔴 अब बोलिए",
   'voice.micOff': 'माइक दबाइए और बोलिए',
   'voice.tapToTalk': 'आवाज़ से इनपुट चालू करें',
   'voice.stopListening': 'आवाज़ से इनपुट बंद करें',
@@ -256,6 +256,8 @@ const hi: Record<MessageKey, string> = {
   "landing.face.title": "चेहरा और मुँह भी",
   "landing.face.text": "चेहरे की कमज़ोरी के लिए मुस्कान, होंठ आगे और मुँह खोलने के व्यायाम। मुँह के दोनों हिस्से मापे जाते हैं, और आपका स्वस्थ हिस्सा लक्ष्य तय करता है।",
   "landing.face.button": "चेहरे के व्यायाम आज़माएँ",
+  "voice.appSpeaking": "बोल रहा हूँ… रुकिए, फिर जवाब दीजिए",
+  "voice.starting": "माइक चालू हो रहा है…",
 }
 
 export default hi

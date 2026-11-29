@@ -90,6 +90,10 @@ npm run build:pages          # builds for the /neuros-rehab/ path, adds 404.html
 # Settings → Pages → Source: Deploy from a branch → gh-pages / (root)
 ```
 
+**Vercel:** import the GitHub repo at vercel.com → Add New → Project. `vercel.json` sets the Vite build, the
+single-page-app rewrite and the camera/microphone permissions, so no settings need changing. Every push to `main`
+redeploys.
+
 **Any server with Docker:** `docker compose up -d --build` serves the app on port 3000; put it behind HTTPS
 (for example Caddy or a cloud load balancer).
 

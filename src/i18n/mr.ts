@@ -196,7 +196,7 @@ const mr: Record<MessageKey, string> = {
   'progress.byMovement': 'हालचालीनुसार',
   'progress.log': 'सत्रांची नोंद',
 
-  'voice.micOn': 'ऐकतोय… आता बोला',
+  "voice.micOn": "🔴 आता बोला",
   'voice.micOff': 'माइक दाबा आणि बोला',
   'voice.tapToTalk': 'आवाजाने इनपुट चालू करा',
   'voice.stopListening': 'आवाजाने इनपुट बंद करा',
@@ -256,6 +256,8 @@ const mr: Record<MessageKey, string> = {
   "landing.face.title": "चेहरा आणि तोंडही",
   "landing.face.text": "चेहऱ्याच्या अशक्तपणासाठी हसणे, ओठ पुढे करणे आणि तोंड उघडण्याचे व्यायाम. तोंडाच्या दोन्ही बाजू मोजल्या जातात, आणि तुमची निरोगी बाजू लक्ष्य ठरवते.",
   "landing.face.button": "चेहऱ्याचे व्यायाम करून पाहा",
+  "voice.appSpeaking": "बोलतोय… थांबा, मग उत्तर द्या",
+  "voice.starting": "माइक चालू होत आहे…",
 }
 
 export default mr

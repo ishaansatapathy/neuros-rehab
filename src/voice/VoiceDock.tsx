@@ -1,15 +1,28 @@
 import { useI18n } from '../i18n'
 import { useVoice } from './VoiceProvider'
 
-/** The always-present microphone: one tap to talk, live transcript, and what the assistant last said. */
+/**
+ * The always-present microphone: one tap to talk, a clear "speak now" signal, the live transcript, and what the
+ * assistant last said.
+ */
 export default function VoiceDock() {
   const { t } = useI18n()
-  const { supported, enabled, setEnabled, interim, heard, assistant, errorKey } = useVoice()
+  const { supported, enabled, phase, setEnabled, interim, heard, assistant, errorKey } = useVoice()
 
-  const status = !supported ? t('voice.unsupported') : errorKey ? t(errorKey) : enabled ? t('voice.micOn') : t('voice.micOff')
+  const status = !supported
+    ? t('voice.unsupported')
+    : errorKey
+      ? t(errorKey)
+      : phase === 'listening'
+        ? t('voice.micOn')
+        : phase === 'speaking'
+          ? t('voice.appSpeaking')
+          : phase === 'starting'
+            ? t('voice.starting')
+            : t('voice.micOff')
 
   return (
-    <div className={`voice-dock ${enabled ? 'live' : ''}`} role="region" aria-live="polite">
+    <div className={`voice-dock phase-${phase}`} role="region" aria-live="polite">
       <button
         className="mic"
         disabled={!supported}

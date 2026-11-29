@@ -190,13 +190,13 @@ input, select {
   padding: 12px 16px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
 }
-.voice-dock.live { border-color: var(--brand); }
+
 .voice-dock .mic {
   flex: none; width: 58px; height: 58px; border-radius: 50%; border: 0; cursor: pointer;
   display: grid; place-items: center; background: var(--brand); color: #fff;
 }
 .voice-dock .mic:disabled { opacity: 0.4; cursor: not-allowed; }
-.voice-dock.live .mic { background: #dc2626; animation: mic-pulse 1.4s ease-out infinite; }
+
 @keyframes mic-pulse {
   0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
   100% { box-shadow: 0 0 0 18px rgba(220, 38, 38, 0); }
@@ -217,3 +217,9 @@ input, select {
 .feature-face p { color: var(--muted); }
 .feature-emoji { font-size: 2.6rem; letter-spacing: 6px; flex: none; }
 @media (max-width: 640px) { .feature-face { flex-direction: column; align-items: flex-start; } }
+
+/* Mic phases: grey while the app talks, red pulse only when it is really listening */
+.voice-dock.phase-speaking .mic, .voice-dock.phase-starting .mic { background: var(--muted); animation: none; }
+.voice-dock.phase-listening { border-color: #dc2626; }
+.voice-dock.phase-listening .mic { background: #dc2626; animation: mic-pulse 1.4s ease-out infinite; }
+.voice-dock.phase-listening .voice-status { color: #dc2626; }

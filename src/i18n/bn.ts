@@ -196,7 +196,7 @@ const bn: Record<MessageKey, string> = {
   'progress.byMovement': 'নড়াচড়া অনুযায়ী',
   'progress.log': 'সেশনের তালিকা',
 
-  'voice.micOn': 'শুনছি… এখন বলুন',
+  "voice.micOn": "🔴 এখন বলুন",
   'voice.micOff': 'মাইক্রোফোনে চাপ দিয়ে বলুন',
   'voice.tapToTalk': 'কণ্ঠ ইনপুট চালু করুন',
   'voice.stopListening': 'কণ্ঠ ইনপুট বন্ধ করুন',
@@ -256,6 +256,8 @@ const bn: Record<MessageKey, string> = {
   "landing.face.title": "মুখ ও ঠোঁটও",
   "landing.face.text": "মুখের দুর্বলতার জন্য হাসি, ঠোঁট সামনে আনা ও মুখ খোলার ব্যায়াম। মুখের দুই দিক মাপা হয়, আর আপনার সুস্থ দিক লক্ষ্য ঠিক করে।",
   "landing.face.button": "মুখের ব্যায়াম করে দেখুন",
+  "voice.appSpeaking": "বলছি… একটু থামুন, তারপর উত্তর দিন",
+  "voice.starting": "মাইক্রোফোন চালু হচ্ছে…",
 }
 
 export default bn

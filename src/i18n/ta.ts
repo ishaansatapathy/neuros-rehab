@@ -196,7 +196,7 @@ const ta: Record<MessageKey, string> = {
   'progress.byMovement': 'அசைவு வாரியாக',
   'progress.log': 'அமர்வுப் பதிவு',
 
-  'voice.micOn': 'கேட்கிறேன்… இப்போது பேசுங்கள்',
+  "voice.micOn": "🔴 இப்போது பேசுங்கள்",
   'voice.micOff': 'மைக்கைத் தட்டிப் பேசுங்கள்',
   'voice.tapToTalk': 'குரல் உள்ளீட்டை இயக்கு',
   'voice.stopListening': 'குரல் உள்ளீட்டை நிறுத்து',
@@ -256,6 +256,8 @@ const ta: Record<MessageKey, string> = {
   "landing.face.title": "முகம் மற்றும் வாயும்",
   "landing.face.text": "முக பலவீனத்திற்கு புன்னகை, உதடு குவிப்பு, வாய் திறத்தல் பயிற்சிகள். வாயின் இரு பக்கங்களும் அளக்கப்படுகின்றன, உங்கள் ஆரோக்கியமான பக்கம் இலக்கை அமைக்கிறது.",
   "landing.face.button": "முகப் பயிற்சிகளை முயலுங்கள்",
+  "voice.appSpeaking": "பேசுகிறேன்… காத்திருந்து பிறகு பதில் சொல்லுங்கள்",
+  "voice.starting": "மைக் இயக்கப்படுகிறது…",
 }
 
 export default ta

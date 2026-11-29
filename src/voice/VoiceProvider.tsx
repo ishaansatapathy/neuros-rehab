@@ -2,27 +2,39 @@
  * Voice-first input for the whole app.
  *
  * One microphone, always the same flow:
- *   speech → transcript (live, shown in the voice dock) → final text
- *     1. a pending question (voice onboarding) gets the answer, or else
+ *   speech → transcript (live, shown in the voice dock)
+ *     1. a pending question (voice setup) gets the answer, or else
  *     2. the current page's command handler, or else
  *     3. global commands: navigation, language change, help, mute.
  *
+ * Fast by design:
+ *   - Commands and answers are acted on from the live (interim) transcript as soon as they are recognisable, instead
+ *     of waiting for the browser's final result, which only arrives after a pause.
+ *   - The microphone restarts the moment the app stops talking.
+ *   - The dock shows whether the app is talking or listening, so people know when to speak.
  * While the app is speaking the microphone is paused, so the app never hears itself.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LANGS, speechCode, translate, useI18n, type Lang, type MessageKey } from '../i18n'
+import { LANGS, speechCode, translate, useI18n, type Lang } from '../i18n'
+import type { MessageKey } from '../i18n'
 import { onSpeakingChange, setVoice, speak } from '../lib/coach'
 import { getProfile } from '../lib/store'
 import { parseCommand, type Parsed } from './intents'
 import { createRecognizer, recognitionSupported, type Recognizer } from './recognition'
 
 /** A page handler returns true when it used the command. */
-export type CommandHandler = (cmd: Parsed) => boolean
+export type CommandHandler = (cmd: Parsed, raw: string) => boolean
+
+export type MicPhase = 'off' | 'speaking' | 'starting' | 'listening'
+
+/** Turns heard text into an answer; null = not an answer (yet). */
+export type AnswerParser = (text: string) => string | null
 
 type Ctx = {
   supported: boolean
   enabled: boolean
+  phase: MicPhase
   setEnabled: (on: boolean) => void
   interim: string
   heard: string
@@ -30,14 +42,23 @@ type Ctx = {
   errorKey: MessageKey | null
   /** Show and speak a message from the assistant; resolves when it has been said. */
   say: (text: string) => Promise<void>
-  /** Turn the mic on if needed and return the next thing the user says (null after the timeout). */
-  listenForAnswer: (timeoutMs?: number) => Promise<string | null>
+  /** Show a message without speaking it. */
+  show: (text: string) => void
+  /**
+   * Turn the mic on if needed and wait for an answer. With a parser, the answer is accepted the moment the live
+   * transcript contains it. Resolves with the parsed value, '' when something was said but not understood, or null
+   * when nothing was said before the timeout.
+   */
+  listenForAnswer: (parse?: AnswerParser, timeoutMs?: number) => Promise<string | null>
   registerHandler: (h: CommandHandler) => () => void
 }
 
 const VoiceContext = createContext<Ctx | null>(null)
 
-const RESTART_DELAY_MS = 250
+/** A name has no keyword to wait for: accept the live transcript once it has been stable this long. */
+const STABLE_MS = 900
+
+type Waiter = { parse?: AnswerParser; resolve: (v: string | null) => void }
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const { lang, setLang, t } = useI18n()
@@ -45,6 +66,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const supported = recognitionSupported()
 
   const [enabled, setEnabledState] = useState(false)
+  const [phase, setPhase] = useState<MicPhase>('off')
   const [interim, setInterim] = useState('')
   const [heard, setHeard] = useState('')
   const [assistant, setAssistant] = useState('')
@@ -53,26 +75,31 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const rec = useRef<Recognizer | null>(null)
   const enabledRef = useRef(false)
   const speakingRef = useRef(false)
-  const runningRef = useRef(false)
   const handlers = useRef<CommandHandler[]>([])
-  const answerWaiter = useRef<((text: string | null) => void) | null>(null)
+  const waiter = useRef<Waiter | null>(null)
+  const stableTimer = useRef<number | undefined>(undefined)
   const langRef = useRef(lang)
-  const onFinalRef = useRef<(text: string) => void>(() => undefined)
+  /** Result indexes of the current recognizer that were already acted on (from interim text). */
+  const consumed = useRef(new Set<number>())
+  const onTextRef = useRef<(text: string, final: boolean, index: number) => void>(() => undefined)
 
   const startRec = useCallback(() => {
-    if (!enabledRef.current || speakingRef.current || runningRef.current) return
+    if (!enabledRef.current || speakingRef.current || rec.current) return
     const r = createRecognizer(speechCode(langRef.current))
     if (!r) return
+    consumed.current = new Set()
+    r.onstart = () => {
+      if (rec.current === r) setPhase('listening')
+    }
     r.onresult = e => {
+      if (rec.current !== r) return
       let live = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i]
         const text = res[0].transcript.trim()
-        if (res.isFinal) {
-          if (text) onFinalRef.current(text)
-        } else {
-          live += `${text} `
-        }
+        if (!text || consumed.current.has(i)) continue
+        if (!res.isFinal) live += `${text} `
+        onTextRef.current(text, res.isFinal, i)
       }
       setInterim(live.trim())
     }
@@ -81,6 +108,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         setErrorKey('voice.micDenied')
         enabledRef.current = false
         setEnabledState(false)
+        setPhase('off')
       } else if (e.error === 'network') {
         setErrorKey('voice.network')
       }
@@ -89,24 +117,24 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       // An aborted, replaced recognizer must not touch the current one.
       if (rec.current !== r) return
       rec.current = null
-      runningRef.current = false
       setInterim('')
       // Recognition stops by itself after silence; keep listening while the mic is on.
-      if (enabledRef.current && !speakingRef.current) window.setTimeout(startRec, RESTART_DELAY_MS)
+      if (enabledRef.current && !speakingRef.current) startRec()
+      else setPhase(enabledRef.current ? 'speaking' : 'off')
     }
+    rec.current = r
+    setPhase('starting')
     try {
       r.start()
-      rec.current = r
-      runningRef.current = true
     } catch {
-      runningRef.current = false
+      rec.current = null
     }
   }, [])
 
   const stopRec = useCallback(() => {
-    rec.current?.abort()
+    const r = rec.current
     rec.current = null
-    runningRef.current = false
+    r?.abort()
     setInterim('')
   }, [])
 
@@ -114,27 +142,34 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     enabledRef.current = on
     setEnabledState(on)
     setErrorKey(null)
-    if (on) startRec()
-    else {
+    if (on) {
+      startRec()
+    } else {
       stopRec()
-      answerWaiter.current?.(null)
-      answerWaiter.current = null
+      setPhase('off')
+      window.clearTimeout(stableTimer.current)
+      waiter.current?.resolve(null)
+      waiter.current = null
     }
   }, [startRec, stopRec])
 
-  // Pause the mic while the app talks.
+  // Pause the mic while the app talks, and reopen it the moment it stops.
   useEffect(() => onSpeakingChange(speaking => {
     speakingRef.current = speaking
-    if (speaking) stopRec()
-    else if (enabledRef.current) window.setTimeout(startRec, RESTART_DELAY_MS)
+    if (speaking) {
+      stopRec()
+      if (enabledRef.current) setPhase('speaking')
+    } else if (enabledRef.current) {
+      startRec()
+    }
   }), [startRec, stopRec])
 
   // Listen in the new language as soon as it changes.
   useEffect(() => {
     langRef.current = lang
-    if (runningRef.current) {
+    if (rec.current) {
       stopRec()
-      window.setTimeout(startRec, RESTART_DELAY_MS)
+      startRec()
     }
   }, [lang, startRec, stopRec])
 
@@ -145,18 +180,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return speak(text, langRef.current)
   }, [])
 
-  const listenForAnswer = useCallback((timeoutMs = 9000) => {
+  const show = useCallback((text: string) => setAssistant(text), [])
+
+  const listenForAnswer = useCallback((parse?: AnswerParser, timeoutMs = 10000) => {
     if (!enabledRef.current) setEnabled(true)
     return new Promise<string | null>(resolve => {
-      const timer = window.setTimeout(() => {
-        if (answerWaiter.current === finish) answerWaiter.current = null
-        resolve(null)
-      }, timeoutMs)
-      function finish(text: string | null) {
+      const timer = window.setTimeout(() => finish(null), timeoutMs)
+      function finish(v: string | null) {
         window.clearTimeout(timer)
-        resolve(text)
+        window.clearTimeout(stableTimer.current)
+        if (waiter.current?.resolve === finish) waiter.current = null
+        resolve(v)
       }
-      answerWaiter.current = finish
+      waiter.current = { parse, resolve: finish }
     })
   }, [setEnabled])
 
@@ -179,14 +215,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       void say(translate(code, 'voice.languageChanged', { lang: name }))
       return true
     }
+    const needsProfile = (path: string) => (getProfile() ? path : '/setup?voice=1')
     switch (best) {
       case 'home': navigate('/'); return true
-      case 'setup': navigate('/setup'); return true
-      case 'calibrate': navigate(getProfile() ? '/calibrate' : '/setup?voice=1'); return true
-      case 'session': navigate(getProfile() ? '/session' : '/setup?voice=1'); return true
+      case 'setup': navigate('/setup?voice=1'); return true
+      case 'calibrate': navigate(needsProfile('/calibrate')); return true
+      case 'session': navigate(needsProfile('/session')); return true
       case 'face': navigate('/face'); return true
-      case 'progress': navigate(getProfile() ? '/progress' : '/setup?voice=1'); return true
-      case 'start': navigate(getProfile() ? '/session' : '/setup?voice=1'); return true
+      case 'progress': navigate(needsProfile('/progress')); return true
+      case 'start': navigate(needsProfile('/session')); return true
       case 'help': void say(t('voice.help')); return true
       case 'mute': setVoice(false); setAssistant(t('voice.muted')); return true
       case 'unmute': setVoice(true); void say(t('voice.unmuted')); return true
@@ -194,21 +231,52 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  onFinalRef.current = (text: string) => {
-    setHeard(text)
-    setInterim('')
-    if (answerWaiter.current) {
-      const w = answerWaiter.current
-      answerWaiter.current = null
-      w(text)
-      return
-    }
+  /** Command from heard text; true when something acted on it. */
+  const runCommand = (text: string, final: boolean): boolean => {
     const cmd = parseCommand(text, langRef.current)
-    for (const h of [...handlers.current].reverse()) if (h(cmd)) return
-    if (!handleGlobal(cmd)) setAssistant(t('voice.notUnderstood'))
+    for (const h of [...handlers.current].reverse()) if (h(cmd, text)) return true
+    if (handleGlobal(cmd)) return true
+    if (final) setAssistant(t('voice.notUnderstood'))
+    return false
   }
 
-  const value: Ctx = { supported, enabled, setEnabled, interim, heard, assistant, errorKey, say, listenForAnswer, registerHandler }
+  onTextRef.current = (text, final, index) => {
+    const w = waiter.current
+    if (w) {
+      // Answering a question.
+      if (w.parse) {
+        const v = w.parse(text)
+        if (v !== null) {
+          consumed.current.add(index)
+          setHeard(text)
+          w.resolve(v)
+        } else if (final) {
+          setHeard(text)
+          w.resolve('')
+        }
+        return
+      }
+      // Free answer (a name): take the final text, or the live text once it stops changing.
+      window.clearTimeout(stableTimer.current)
+      const accept = () => {
+        consumed.current.add(index)
+        setHeard(text)
+        w.resolve(text)
+      }
+      if (final) accept()
+      else stableTimer.current = window.setTimeout(accept, STABLE_MS)
+      return
+    }
+    // A command: act as soon as one is recognisable in the live text, and ignore the rest of that phrase.
+    if (runCommand(text, final)) {
+      consumed.current.add(index)
+      setHeard(text)
+    } else if (final) {
+      setHeard(text)
+    }
+  }
+
+  const value: Ctx = { supported, enabled, phase, setEnabled, interim, heard, assistant, errorKey, say, show, listenForAnswer, registerHandler }
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>
 }
 
@@ -225,5 +293,5 @@ export function useVoiceCommands(handler: CommandHandler): void {
   useEffect(() => {
     ref.current = handler
   })
-  useEffect(() => registerHandler(cmd => ref.current(cmd)), [registerHandler])
+  useEffect(() => registerHandler((cmd, raw) => ref.current(cmd, raw)), [registerHandler])
 }

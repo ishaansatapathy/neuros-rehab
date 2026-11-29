@@ -195,7 +195,7 @@ const en = {
   'progress.byMovement': 'By movement',
   'progress.log': 'Session log',
 
-  'voice.micOn': 'Listening… speak now',
+  "voice.micOn": "🔴 Speak now",
   'voice.micOff': 'Tap the microphone and speak',
   'voice.tapToTalk': 'Turn voice input on',
   'voice.stopListening': 'Turn voice input off',
@@ -255,6 +255,8 @@ const en = {
   "landing.face.title": "Face and mouth too",
   "landing.face.text": "Smile, kiss and open-wide exercises for facial weakness. Both sides of the mouth are measured, and your healthy side sets the target.",
   "landing.face.button": "Try face exercises",
+  "voice.appSpeaking": "Speaking… wait, then answer",
+  "voice.starting": "Opening the microphone…",
 }
 
 export default en

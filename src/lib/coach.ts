@@ -43,11 +43,11 @@ export function speak(text: string, lang: Lang): Promise<void> {
   const u = new SpeechSynthesisUtterance(text)
   u.lang = code
   if (voice) u.voice = voice
-  u.rate = 0.95
+  u.rate = 1.05
   const id = ++utteranceId
   return new Promise(resolve => {
-    // Some browsers never fire `end` for a language without a voice; never hang the conversation on it.
-    const fallback = window.setTimeout(done, 1500 + text.length * 90)
+    // Some browsers never fire `end` (for example for a language without a voice); never hang the conversation on it.
+    const fallback = window.setTimeout(done, 1200 + text.length * 75)
     let finished = false
     function done() {
       if (finished) return

@@ -48,15 +48,18 @@ export default function Setup() {
     setSaved(false)
   }
 
-  /** Ask a question out loud and wait for a usable spoken answer. Null means the user went quiet. */
+  /**
+   * Ask a question out loud and wait for a usable spoken answer. Choices ("left", "yes"…) are accepted the moment they
+   * appear in the live transcript. Null means the user went quiet.
+   */
   async function ask(question: string, slot: Slot | 'name'): Promise<string | null> {
     for (let attempt = 0; attempt < MAX_TRIES && alive.current; attempt++) {
-      await voice.say(question)
-      const heard = await voice.listenForAnswer()
+      await voice.say(attempt === 0 ? question : `${t('ob.retry')} ${question}`)
+      const parse = slot === 'name' ? undefined : (text: string) => parseAnswer(text, lang, slot)
+      const heard = await voice.listenForAnswer(parse)
       if (heard === null) return null
-      const value = slot === 'name' ? extractName(heard) : parseAnswer(heard, lang, slot)
+      const value = slot === 'name' ? extractName(heard) : heard
       if (value) return value
-      await voice.say(t('ob.retry'))
     }
     return null
   }
@@ -68,7 +71,8 @@ export default function Setup() {
     setTalking(true)
     try {
       let p: Profile = { ...profile }
-      await voice.say(t('ob.intro'))
+      // The intro is shown, not spoken: the first thing the patient hears is the first question.
+      voice.show(t('ob.intro'))
 
       const name = await ask(t('ob.name'), 'name')
       if (name === null) return void voice.say(t('ob.timeout'))
@@ -120,8 +124,20 @@ export default function Setup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Turning the microphone on here, with no saved profile, starts the spoken setup: the app asks, the patient answers.
+  useEffect(() => {
+    if (voice.enabled && !saved && !busy.current) void runVoiceSetup()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.enabled])
+
   useVoiceCommands(cmd => {
-    if (!busy.current && (cmd.all.has('start') || cmd.all.has('setup'))) {
+    if (busy.current) return false
+    if (cmd.all.has('start') || cmd.all.has('setup')) {
+      void runVoiceSetup()
+      return true
+    }
+    // Anything else said here before the profile exists (for example just a name) means "set me up": start asking.
+    if (!saved && !cmd.best) {
       void runVoiceSetup()
       return true
     }

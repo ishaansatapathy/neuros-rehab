@@ -196,7 +196,7 @@ const te: Record<MessageKey, string> = {
   'progress.byMovement': 'కదలిక వారీగా',
   'progress.log': 'సెషన్ లాగ్',
 
-  'voice.micOn': 'వింటున్నాను… ఇప్పుడు మాట్లాడండి',
+  "voice.micOn": "🔴 ఇప్పుడు మాట్లాడండి",
   'voice.micOff': 'మైక్‌ను నొక్కి మాట్లాడండి',
   'voice.tapToTalk': 'వాయిస్ ఇన్‌పుట్ ఆన్ చేయండి',
   'voice.stopListening': 'వాయిస్ ఇన్‌పుట్ ఆఫ్ చేయండి',
@@ -256,6 +256,8 @@ const te: Record<MessageKey, string> = {
   "landing.face.title": "ముఖం మరియు నోరు కూడా",
   "landing.face.text": "ముఖ బలహీనతకు చిరునవ్వు, పెదవులు ముందుకు, నోరు తెరవడం వ్యాయామాలు. నోటి రెండు వైపులనూ కొలుస్తాం, మీ ఆరోగ్యకరమైన వైపు లక్ష్యాన్ని నిర్ణయిస్తుంది.",
   "landing.face.button": "ముఖ వ్యాయామాలు ప్రయత్నించండి",
+  "voice.appSpeaking": "మాట్లాడుతున్నాను… ఆగి, తర్వాత సమాధానం చెప్పండి",
+  "voice.starting": "మైక్ ఆన్ అవుతోంది…",
 }
 
 export default te
